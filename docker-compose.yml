@@ -23,7 +23,9 @@ services:
       HOST: 0.0.0.0
       PORT: 3000
       ALEXANDRITE_DEFAULT_INSTANCE: ${ALEXANDRITE_DEFAULT_INSTANCE:-lemmy.world}
-      ALEXANDRITE_FORCE_INSTANCE: ${ALEXANDRITE_FORCE_INSTANCE:-lemmy.world}
+      # ${VAR-default} (not ${VAR:-default}): an explicitly empty value in
+      # .env keeps the upstream "any instance can be chosen" behavior
+      ALEXANDRITE_FORCE_INSTANCE: ${ALEXANDRITE_FORCE_INSTANCE-lemmy.world}
       ALEXANDRITE_SITE_NAME: ${ALEXANDRITE_SITE_NAME:-Lemmy}
 
   lemmy-front-proxy:
