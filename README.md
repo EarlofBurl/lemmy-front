@@ -110,18 +110,18 @@ This publishes the app on `APP_PORT` (default `8536`, for direct LAN access) and
 
 ### Environment variables
 
-| Variable                                    | Default                          | Purpose                                    |
-| ------------------------------------------- | -------------------------------- | ------------------------------------------ |
-| `HOST` / `PORT`                             | `0.0.0.0` / `3000`               | what the app binds to inside the container |
-| `ALEXANDRITE_DEFAULT_INSTANCE`              | —                                | instance preselected for new visitors      |
+| Variable                                    | Default                          | Purpose                                                                                                                                                                                         |
+| ------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HOST` / `PORT`                             | `0.0.0.0` / `3000`               | what the app binds to inside the container                                                                                                                                                      |
+| `ALEXANDRITE_DEFAULT_INSTANCE`              | —                                | instance preselected for new visitors                                                                                                                                                           |
 | `ALEXANDRITE_FORCE_INSTANCE`                | —                                | restrict logins to this Lemmy instance. Leave empty to let users pick **any** Lemmy instance — Alexandrite is multi-instance by design, the browser talks to the chosen instance's API directly |
-| `ALEXANDRITE_SITE_NAME`                     | —                                | custom site name shown in the UI           |
-| `ALEXANDRITE_WELCOME_LEMMY_HELP`            | `true`                           | show Lemmy intro on the login screen       |
-| `ALEXANDRITE_WELCOME_INSTANCE_HELP`         | `true`                           | show "find an instance" links              |
-| `ALEXANDRITE_WELCOME_ACCOUNT_CREATE_BUTTON` | `true`                           | show account creation button               |
-| proxy: `PORT` / `BACKEND_URL`               | `8080` / `http://localhost:3000` | proxy listen port / app address            |
-| proxy: `PROXY_PASSWORD`                     | —                                | **required** password for the login page   |
-| proxy: `SESSION_SECRET`                     | random per start                 | persists login sessions across restarts    |
+| `ALEXANDRITE_SITE_NAME`                     | —                                | custom site name shown in the UI                                                                                                                                                                |
+| `ALEXANDRITE_WELCOME_LEMMY_HELP`            | `true`                           | show Lemmy intro on the login screen                                                                                                                                                            |
+| `ALEXANDRITE_WELCOME_INSTANCE_HELP`         | `true`                           | show "find an instance" links                                                                                                                                                                   |
+| `ALEXANDRITE_WELCOME_ACCOUNT_CREATE_BUTTON` | `true`                           | show account creation button                                                                                                                                                                    |
+| proxy: `PORT` / `BACKEND_URL`               | `8080` / `http://localhost:3000` | proxy listen port / app address                                                                                                                                                                 |
+| proxy: `PROXY_PASSWORD`                     | —                                | **required** password for the login page                                                                                                                                                        |
+| proxy: `SESSION_SECRET`                     | random per start                 | persists login sessions across restarts                                                                                                                                                         |
 
 See [.env.example](.env.example) for the full list of app variables.
 
