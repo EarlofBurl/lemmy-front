@@ -78,11 +78,47 @@
 		bottom: 0.75rem;
 		font-weight: 600;
 	}
+	.video-fallback {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		background: #000;
+		text-decoration: none;
+	}
+	.video-fallback img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+		opacity: 0.4;
+	}
+	.video-fallback .play-label {
+		position: relative;
+		color: #fff;
+		font-weight: 600;
+		padding: 0.5rem 1rem;
+		background: rgba(0, 0, 0, 0.6);
+		border-radius: 8px;
+	}
 </style>
 
 <div class="post-video">
-	{#if videoFileUrl}
-		<video bind:this={videoEl} src={videoFileUrl} controls autoplay muted loop playsinline preload="metadata" />
+	{#if videoFileUrl && !videoFailed}
+		<video
+			bind:this={videoEl}
+			src={videoFileUrl}
+			controls
+			autoplay
+			muted
+			loop
+			playsinline
+			preload="metadata"
+			on:error={() => (videoFailed = true)}
+		/>
 		<div class="video-controls">
 			<input type="range" min="0" max="1" step="0.05" value={volume} aria-label="Volume" on:input={onVolumeChange} />
 			<button on:click={togglePip} title="Picture in Picture" aria-label="Picture in Picture">
@@ -109,6 +145,15 @@
 				<span class="play-label">Play video</span>
 			</button>
 		{/if}
+	{:else if videoFailed}
+		<!-- the native video file is unplayable (dead link or hotlink
+		     protected) and no iframe player is available -->
+		<a class="video-fallback" href={postView.post.url} target="_blank" rel="noopener noreferrer">
+			{#if postView.post.thumbnail_url}
+				<img src={postView.post.thumbnail_url} alt="" />
+			{/if}
+			<span class="play-label">Video auf der Quellseite öffnen</span>
+		</a>
 	{/if}
 </div>
 
@@ -130,6 +175,9 @@
 	let videoEl: HTMLVideoElement;
 	let facadeEl: HTMLElement;
 	let volume = 0;
+	// a native video file that failed to load (dead link, hotlink
+	// protection) falls back to an external link
+	let videoFailed = false;
 	// iframe embeds start as a facade and activate on click or when scrolled
 	// into view (only one at a time)
 	let videoActivated = false;
@@ -138,13 +186,27 @@
 	$: postAssertions = makePostAssertions(postView);
 	$: videoFileUrl = postAssertions.videoFileUrl;
 	$: embedVideoUrl = postAssertions.embedVideoUrl;
-	// make youtube embeds use the privacy-enhanced host and start paused
-	$: embedIframeSrc =
-		embedVideoUrl?.includes('youtube.com') || embedVideoUrl?.includes('youtu.be')
-			? embedVideoUrl
-					.replace('youtube.com/embed/', 'www.youtube-nocookie.com/embed/')
-					.replace(/([?&])autoplay=1/, '$1autoplay=0')
-			: embedVideoUrl;
+	// the iframe mounts when the facade activates (click or ≥60% visible),
+	// so autoplay is always wanted then; muted autoplay is what browsers
+	// allow without user interaction
+	$: embedIframeSrc = withAutoplayParams(embedVideoUrl);
+
+	function withAutoplayParams(url?: string) {
+		if (!url) {
+			return url;
+		}
+		try {
+			const u = new URL(url);
+			if (u.hostname.replace(/^www\./, '') === 'youtube-nocookie.com') {
+				u.searchParams.set('autoplay', '1');
+				u.searchParams.set('mute', '1');
+				u.searchParams.set('playsinline', '1');
+			}
+			return u.toString();
+		} catch (e) {
+			return url;
+		}
+	}
 
 	function activate() {
 		if (videoActivated) {

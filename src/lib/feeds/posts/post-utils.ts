@@ -49,8 +49,22 @@ export function hasVideoExtension(url?: string) {
 	}
 }
 
+// extract a youtube video id from any youtube url form
+function youTubeId(u: URL): string | null {
+	const host = u.hostname.replace(/^www\.|^m\./, '');
+	if (host === 'youtu.be') {
+		return u.pathname.slice(1).split('/')[0] || null;
+	}
+	if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+		return u.searchParams.get('v') ?? u.pathname.match(/^\/(?:shorts|embed|v|live)\/([\w-]+)/)?.[1] ?? null;
+	}
+	return null;
+}
+
 // derive an iframe-embeddable video url from well-known video platforms,
-// used when the link metadata didn't include embed_video_url
+// used when the link metadata didn't include embed_video_url. also
+// normalizes metadata embed urls (www.youtube.com/embed/..) to the
+// privacy-enhanced nocookie host
 export function getPlatformEmbedVideoUrl(url?: string): string | undefined {
 	if (!isValidUrl(url)) {
 		return undefined;
@@ -59,15 +73,9 @@ export function getPlatformEmbedVideoUrl(url?: string): string | undefined {
 		const u = new URL(url);
 		const host = u.hostname.replace(/^www\.|^m\./, '');
 
-		if (host === 'youtu.be') {
-			const id = u.pathname.slice(1).split('/')[0];
-			return id ? `https://www.youtube-nocookie.com/embed/${id}` : undefined;
-		}
-		if (host.endsWith('youtube.com')) {
-			const id =
-				u.searchParams.get('v') ??
-				(u.pathname.startsWith('/shorts/') || u.pathname.startsWith('/embed/') ? u.pathname.split('/')[2] : null);
-			return id ? `https://www.youtube-nocookie.com/embed/${id}` : undefined;
+		const ytId = youTubeId(u);
+		if (ytId) {
+			return `https://www.youtube-nocookie.com/embed/${ytId}`;
 		}
 		if (host === 'vimeo.com') {
 			const id = u.pathname.slice(1).split('/')[0];
@@ -83,6 +91,36 @@ export function getPlatformEmbedVideoUrl(url?: string): string | undefined {
 		return undefined;
 	}
 	return undefined;
+}
+
+// redgifs media files (*.redgifs.com, e.g. media.redgifs.com/xyz-silent.mp4
+// from og:video metadata) reject requests with a foreign Referer header, so
+// they never play in a <video> tag — redgifs' own /ifr/ iframe player is the
+// only reliable way to show them
+function redgifsWatchSlug(url?: string): string | undefined {
+	if (!isValidUrl(url)) {
+		return undefined;
+	}
+	try {
+		const u = new URL(url);
+		if (u.hostname.replace(/^www\./, '') !== 'redgifs.com') {
+			return undefined;
+		}
+		return u.pathname.match(/^\/(?:watch|ifr)\/([\w-]+)/i)?.[1];
+	} catch (e) {
+		return undefined;
+	}
+}
+
+function isRedgifsUrl(url?: string): boolean {
+	if (!isValidUrl(url)) {
+		return false;
+	}
+	try {
+		return new URL(url).hostname.replace(/^www\./, '').endsWith('redgifs.com');
+	} catch (e) {
+		return false;
+	}
 }
 
 export interface PostAssertions {
@@ -112,15 +150,25 @@ export function makePostAssertions(pv: PostView, myUserId?: number): PostAsserti
 		imageSrc = pv.post.url;
 	}
 
-	// link metadata often lacks embed_video_url for youtube etc., derive it;
-	// some providers (e.g. redgifs) put a direct mp4 in embed_video_url, which
-	// we play natively instead of in an iframe
-	const rawEmbedVideoUrl = pv.post.embed_video_url || getPlatformEmbedVideoUrl(pv.post.url) || undefined;
-	const videoFileUrl = hasVideoExtension(pv.post.url)
-		? pv.post.url
-		: rawEmbedVideoUrl && hasVideoExtension(rawEmbedVideoUrl)
-		? rawEmbedVideoUrl
-		: undefined;
+	// link metadata often lacks embed_video_url for youtube etc., derive it.
+	// redgifs' og:video metadata is a hotlink-protected mp4 no <video> tag
+	// can play, so redgifs posts always use their /ifr/ iframe player
+	const isRedgifsPost = isRedgifsUrl(pv.post.url) || isRedgifsUrl(pv.post.embed_video_url);
+	const redgifSlug = redgifsWatchSlug(pv.post.url) ?? redgifsWatchSlug(pv.post.embed_video_url);
+	const rawEmbedVideoUrl = isRedgifsPost
+		? redgifSlug
+			? `https://www.redgifs.com/ifr/${redgifSlug}`
+			: undefined
+		: getPlatformEmbedVideoUrl(pv.post.embed_video_url) ||
+		  getPlatformEmbedVideoUrl(pv.post.url) ||
+		  pv.post.embed_video_url ||
+		  undefined;
+	const videoFileUrl =
+		!isRedgifsPost && hasVideoExtension(pv.post.url)
+			? pv.post.url
+			: !isRedgifsPost && rawEmbedVideoUrl && hasVideoExtension(rawEmbedVideoUrl)
+			? rawEmbedVideoUrl
+			: undefined;
 	const embedVideoUrl = videoFileUrl ? undefined : rawEmbedVideoUrl;
 
 	const hasParts = {

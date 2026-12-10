@@ -27,9 +27,27 @@ describe('getPlatformEmbedVideoUrl', () => {
 		expect(getPlatformEmbedVideoUrl(undefined)).toBeUndefined();
 	});
 
-	it('derives the embeddable /ifr/ url for redgifs watch links', () => {
-		expect(getPlatformEmbedVideoUrl('https://www.redgifs.com/watch/weeinfamousurutu')).toBe(
+	it('derives the embeddable /ifr/ url for redgifs ifr links', () => {
+		expect(getPlatformEmbedVideoUrl('https://www.redgifs.com/ifr/weeinfamousurutu')).toBe(
 			'https://www.redgifs.com/ifr/weeinfamousurutu'
+		);
+	});
+
+	it('normalizes metadata youtube embed urls to the nocookie host', () => {
+		expect(getPlatformEmbedVideoUrl('https://www.youtube.com/embed/xyz123ABC')).toBe(
+			'https://www.youtube-nocookie.com/embed/xyz123ABC'
+		);
+		expect(getPlatformEmbedVideoUrl('https://www.youtube-nocookie.com/embed/xyz123ABC')).toBe(
+			'https://www.youtube-nocookie.com/embed/xyz123ABC'
+		);
+	});
+
+	it('derives youtube /v/ and /live/ urls', () => {
+		expect(getPlatformEmbedVideoUrl('https://www.youtube.com/v/xyz123ABC')).toBe(
+			'https://www.youtube-nocookie.com/embed/xyz123ABC'
+		);
+		expect(getPlatformEmbedVideoUrl('https://www.youtube.com/live/xyz123ABC')).toBe(
+			'https://www.youtube-nocookie.com/embed/xyz123ABC'
 		);
 	});
 });
@@ -51,15 +69,42 @@ describe('gif handling', () => {
 	});
 });
 
-describe('mp4 in embed_video_url', () => {
-	it('is played as a native video file, not in an iframe', () => {
+describe('redgifs handling', () => {
+	// redgifs media mp4s reject <video> requests with a foreign Referer, so
+	// redgifs posts must always use their /ifr/ iframe player
+	it('uses the ifr iframe player instead of the hotlink-protected metadata mp4', () => {
 		const a = makePostAssertions({
-			post: { url: 'https://www.redgifs.com/watch/xyz', embed_video_url: 'https://thumbs.redgifs.com/xyz.mp4' },
+			post: {
+				url: 'https://www.redgifs.com/watch/xyz123',
+				embed_video_url: 'https://media.redgifs.com/SomeName-silent.mp4'
+			},
 			creator: { id: 1 }
 		} as unknown as PostView);
-		expect(a.videoFileUrl).toBe('https://thumbs.redgifs.com/xyz.mp4');
-		expect(a.embedVideoUrl).toBeUndefined();
+		expect(a.videoFileUrl).toBeUndefined();
+		expect(a.embedVideoUrl).toBe('https://www.redgifs.com/ifr/xyz123');
 		expect(a.has.video).toBe(true);
+	});
+
+	it('derives the ifr player from metadata when the url has none', () => {
+		const a = makePostAssertions({
+			post: {
+				url: 'https://www.redgifs.com/watch/xyz123',
+				embed_video_url: 'https://www.redgifs.com/ifr/xyz123'
+			},
+			creator: { id: 1 }
+		} as unknown as PostView);
+		expect(a.videoFileUrl).toBeUndefined();
+		expect(a.embedVideoUrl).toBe('https://www.redgifs.com/ifr/xyz123');
+	});
+
+	it('treats direct media.redgifs.com mp4 links as unplayable', () => {
+		const a = makePostAssertions({
+			post: { url: 'https://media.redgifs.com/SomeName-silent.mp4' },
+			creator: { id: 1 }
+		} as unknown as PostView);
+		expect(a.videoFileUrl).toBeUndefined();
+		expect(a.embedVideoUrl).toBeUndefined();
+		expect(a.has.video).toBe(false);
 	});
 });
 
@@ -68,16 +113,28 @@ describe('makePostAssertions video detection', () => {
 		return { post: { url, embed_video_url }, creator: { id: 1 } } as unknown as PostView;
 	}
 
-	it('uses metadata embed_video_url when present', () => {
-		const a = makePostAssertions(pvWith('https://example.com/page', 'https://www.youtube.com/embed/xyz'));
+	it('normalizes metadata youtube embed urls to nocookie (no www.www)', () => {
+		const a = makePostAssertions(
+			pvWith('https://www.youtube.com/watch?v=xyz123ABC', 'https://www.youtube.com/embed/xyz123ABC')
+		);
 		expect(a.has.video).toBe(true);
-		expect(a.embedVideoUrl).toBe('https://www.youtube.com/embed/xyz');
+		expect(a.embedVideoUrl).toBe('https://www.youtube-nocookie.com/embed/xyz123ABC');
+		expect(a.embedVideoUrl).not.toContain('www.www');
 	});
 
 	it('derives youtube embed from url when metadata is missing', () => {
 		const a = makePostAssertions(pvWith('https://www.youtube.com/watch?v=U0w8fKxhHXc'));
 		expect(a.has.video).toBe(true);
 		expect(a.embedVideoUrl).toBe('https://www.youtube-nocookie.com/embed/U0w8fKxhHXc');
+	});
+
+	it('plays non-redgifs metadata mp4s natively', () => {
+		const a = makePostAssertions(
+			pvWith('https://example.com/watch/123', 'https://peertube.example/videos/embed/123.mp4')
+		);
+		expect(a.videoFileUrl).toBe('https://peertube.example/videos/embed/123.mp4');
+		expect(a.embedVideoUrl).toBeUndefined();
+		expect(a.has.video).toBe(true);
 	});
 
 	it('detects direct video files', () => {
