@@ -94,7 +94,7 @@
 				</div>
 			{/if}
 
-			{#if postView.post.embed_description || (postView.post.embed_title && mode === 'list')}
+			{#if !postAssertions.has.video && (postView.post.embed_description || (postView.post.embed_title && mode === 'list'))}
 				<div class="px-2">
 					<PostEmbed {postView} reflectRead preview />
 				</div>

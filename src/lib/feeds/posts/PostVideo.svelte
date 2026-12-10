@@ -127,6 +127,7 @@
 	{:else if embedVideoUrl}
 		{#if videoActivated}
 			<iframe
+				bind:this={iframeEl}
 				src={embedIframeSrc}
 				title={postView.post.name}
 				allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -178,6 +179,7 @@
 
 	let rootEl: HTMLElement;
 	let videoEl: HTMLVideoElement;
+	let iframeEl: HTMLIFrameElement;
 	// every video starts playing when it is scrolled into view and stops
 	// when it leaves the viewport: native videos are paused/resumed, iframe
 	// players mount/unmount
@@ -188,6 +190,9 @@
 	let videoFailed = false;
 	// iframe embeds mount their player only while visible
 	let videoActivated = false;
+	// whether the last pause was ours (scroll-out or overlay), so playback
+	// can resume at the same position when the video becomes visible again
+	let pausedByScroll = false;
 
 	$: postAssertions = makePostAssertions(postView);
 	$: videoFileUrl = postAssertions.videoFileUrl;
@@ -212,10 +217,37 @@
 				u.searchParams.set('autoplay', '1');
 				u.searchParams.set('mute', '1');
 				u.searchParams.set('playsinline', '1');
+				// allows pause/resume via postMessage so the video keeps its
+				// position when scrolled out and back in
+				u.searchParams.set('enablejsapi', '1');
 			}
 			return u.toString();
 		} catch (e) {
 			return url;
+		}
+	}
+
+	// youtube embeds can be paused/resumed via postMessage with their
+	// position intact; other embeds (redgifs, ...) can only be unmounted
+	$: canPauseEmbed = !!embedVideoUrl?.includes('youtube-nocookie.com/embed/');
+
+	function sendYTCommand(func: 'pauseVideo' | 'playVideo') {
+		iframeEl?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*');
+	}
+
+	function pauseEmbed() {
+		if (canPauseEmbed) {
+			sendYTCommand('pauseVideo');
+			pausedByScroll = true;
+		} else {
+			deactivate();
+		}
+	}
+
+	function resumeEmbedIfPaused() {
+		if (videoActivated && canPauseEmbed && pausedByScroll) {
+			sendYTCommand('playVideo');
+			pausedByScroll = false;
 		}
 	}
 
@@ -224,9 +256,11 @@
 	}
 
 	function deactivate() {
-		// unmounting the iframe is the only way to stop a cross-origin
-		// embed player; it re-activates when scrolled back into view
+		// unmounting the iframe is the only way to stop embed players that
+		// don't support commands (redgifs, ...); it restarts when scrolled
+		// back into view
 		videoActivated = false;
+		pausedByScroll = false;
 	}
 
 	// feed videos stop while the post overlay is open and resume based on
@@ -234,7 +268,9 @@
 	$: if (!inPostOverlay && browser) {
 		if ($postOverlayOpen) {
 			videoEl?.pause();
-			deactivate();
+			if (videoActivated) {
+				pauseEmbed();
+			}
 		} else if (visibilityObserver && rootEl) {
 			// re-observe to get a fresh IntersectionObserver callback with the
 			// current visibility, resuming videos that are on screen
@@ -261,9 +297,13 @@
 						}
 					} else if (embedVideoUrl) {
 						if (entry.intersectionRatio >= VISIBLE_ACTIVATE) {
-							activate();
-						} else if (entry.intersectionRatio === 0) {
-							deactivate();
+							if (videoActivated) {
+								resumeEmbedIfPaused();
+							} else {
+								activate();
+							}
+						} else if (entry.intersectionRatio === 0 && videoActivated) {
+							pauseEmbed();
 						}
 					}
 				}

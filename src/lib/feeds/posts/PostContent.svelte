@@ -20,7 +20,11 @@
 </style>
 
 <div class="embed-content f-column gap-2">
-	<PostEmbed {postView} />
+	{#if !hasVideo}
+		<!-- the embed card is redundant when the video itself is embedded
+		     above, showing it would duplicate the content -->
+		<PostEmbed {postView} />
+	{/if}
 	{#if hasBody}
 		<PostBody {postView} />
 	{/if}
