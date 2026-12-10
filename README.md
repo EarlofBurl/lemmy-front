@@ -97,6 +97,17 @@ Point your reverse proxy at `http://<host>:8537/` instead of the app. How it beh
 
 With `--network host` both containers talk over `localhost` (app on 8536, proxy on 8537). Without host networking, set `BACKEND_URL` to the app container's address.
 
+#### Or: both containers with docker compose
+
+The repo ships a [docker-compose.yml](docker-compose.yml) that builds and runs the app **and** the auth gate in one go. The login password is configured via the environment (`.env` file or shell), never in the compose file:
+
+```bash
+cp .env.example .env   # then edit .env and set PROXY_PASSWORD (and SESSION_SECRET)
+docker compose up -d --build
+```
+
+This publishes the app on `APP_PORT` (default `8536`, for direct LAN access) and the auth gate on `PROXY_PORT` (default `8537`, for your reverse proxy). Inside the compose network the proxy reaches the app via the service name (`http://lemmy-front:3000`). `docker compose` refuses to start until `PROXY_PASSWORD` is set.
+
 ### Environment variables
 
 | Variable                                    | Default                          | Purpose                                    |

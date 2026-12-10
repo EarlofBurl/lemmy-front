@@ -1,0 +1,42 @@
+# lemmy-front with the auth gate in front of the app.
+#
+# Copy .env.example to .env and set PROXY_PASSWORD (required, the login
+# password for the auth gate) and SESSION_SECRET (recommended, keeps
+# login sessions valid across proxy restarts). All other variables have
+# usable defaults.
+#
+#   cp .env.example .env
+#   docker compose up -d --build
+#
+# The app is published for direct LAN access on APP_PORT (8536), the
+# auth gate for the reverse proxy on PROXY_PORT (8537). Point your
+# internet-facing reverse proxy at PROXY_PORT only.
+
+services:
+  lemmy-front:
+    build: .
+    image: lemmy-front:latest
+    restart: unless-stopped
+    ports:
+      - '${APP_PORT:-8536}:3000'
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      ALEXANDRITE_DEFAULT_INSTANCE: ${ALEXANDRITE_DEFAULT_INSTANCE:-lemmy.world}
+      ALEXANDRITE_FORCE_INSTANCE: ${ALEXANDRITE_FORCE_INSTANCE:-lemmy.world}
+      ALEXANDRITE_SITE_NAME: ${ALEXANDRITE_SITE_NAME:-Lemmy}
+
+  lemmy-front-proxy:
+    build: proxy
+    image: lemmy-front-proxy:latest
+    restart: unless-stopped
+    depends_on:
+      - lemmy-front
+    ports:
+      - '${PROXY_PORT:-8537}:8080'
+    environment:
+      PORT: 8080
+      # service name from the compose network, not localhost
+      BACKEND_URL: http://lemmy-front:3000
+      PROXY_PASSWORD: ${PROXY_PASSWORD:?set PROXY_PASSWORD in .env or your shell environment}
+      SESSION_SECRET: ${SESSION_SECRET:-}
