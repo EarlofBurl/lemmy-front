@@ -3,12 +3,26 @@
 	.button {
 		margin: 0;
 	}
+	.post-read-indicator {
+		color: var(--sx-gray-transparent-light);
+		display: inline-flex;
+		align-items: center;
+	}
 </style>
 
 <svelte:component this={component} bind:postView on:overlay {supportsOverlay} {mode}>
 	<svelte:fragment slot="vote-buttons" let:small let:dir>
 		<!-- TS doesn't realize i'm only passing valid values, it sees dir as type string -->
 		<PostVoteButtons {postView} {voteState} {small} dir={dir === 'row' ? 'row' : 'column'} />
+		{#if postView.read}
+			<Tooltip>
+				<span slot="tooltip">Read</span>
+				<span class="post-read-indicator" class:small>
+					<Icon icon="eye" />
+					<span class="sr-only">Read</span>
+				</span>
+			</Tooltip>
+		{/if}
 	</svelte:fragment>
 
 	<svelte:fragment slot="creator">

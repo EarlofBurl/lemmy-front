@@ -8,7 +8,7 @@ import type { ContentViewStore } from '$lib/content-views';
 /*
  * Scroll-read: marks a post as read once it has fully left the scroll
  * viewport (i.e. it disappeared while scrolling), like Reddit. Read posts
- * stay visible, they are only dimmed.
+ * stay fully visible, they just get a read icon in the vote row.
  */
 
 interface MarkReadOnScrollParams {

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width" />
+		<meta name="darkreader-lock" />
+		<link rel="icon" type="image/png" sizes="128x128" href="/favicon.png" />
+		<title>Lemmy - Login</title>
+		<style>
+			:root {
+				--sx-hue-accent: 230;
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				min-height: 100vh;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				background: #17181c;
+				color: #e8e8ea;
+				font-family:
+					system-ui,
+					-apple-system,
+					'Segoe UI',
+					Roboto,
+					sans-serif;
+			}
+			.card {
+				background: #222329;
+				border: 1px solid #33353d;
+				border-radius: 12px;
+				padding: 2rem;
+				width: 100%;
+				max-width: 22rem;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 1rem;
+				box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+			}
+			.logo {
+				width: 64px;
+				height: 64px;
+				border-radius: 12px;
+			}
+			h1 {
+				margin: 0;
+				font-size: 1.5rem;
+				font-weight: 600;
+			}
+			form {
+				display: flex;
+				flex-direction: column;
+				gap: 0.75rem;
+				width: 100%;
+			}
+			input {
+				width: 100%;
+				padding: 0.6rem 0.8rem;
+				border-radius: 8px;
+				border: 1px solid #44464f;
+				background: #1a1b20;
+				color: #e8e8ea;
+				font-size: 1rem;
+			}
+			input:focus {
+				outline: 2px solid #6b7cff;
+				border-color: transparent;
+			}
+			button {
+				padding: 0.6rem 0.8rem;
+				border-radius: 8px;
+				border: none;
+				background: #6b7cff;
+				color: #fff;
+				font-size: 1rem;
+				font-weight: 600;
+				cursor: pointer;
+			}
+			button:hover {
+				background: #5a6bef;
+			}
+			.error {
+				margin: 0;
+				color: #ff8a80;
+				font-size: 0.9rem;
+			}
+		</style>
+	</head>
+	<body>
+		<main class="card">
+			<img class="logo" src="/favicon.png" alt="Lemmy logo" />
+			<h1>Lemmy</h1>
+			<!--ERROR-->
+			<form method="POST" action="/login">
+				<input
+					type="password"
+					name="password"
+					placeholder="Password"
+					autocomplete="current-password"
+					required
+					autofocus
+				/>
+				<button type="submit">Log in</button>
+			</form>
+		</main>
+	</body>
+</html>
