@@ -26,6 +26,12 @@ describe('getPlatformEmbedVideoUrl', () => {
 		expect(getPlatformEmbedVideoUrl('https://lemmy.world/post/123')).toBeUndefined();
 		expect(getPlatformEmbedVideoUrl(undefined)).toBeUndefined();
 	});
+
+	it('derives the embeddable /ifr/ url for redgifs watch links', () => {
+		expect(getPlatformEmbedVideoUrl('https://www.redgifs.com/watch/weeinfamousurutu')).toBe(
+			'https://www.redgifs.com/ifr/weeinfamousurutu'
+		);
+	});
 });
 
 describe('hasVideoExtension', () => {

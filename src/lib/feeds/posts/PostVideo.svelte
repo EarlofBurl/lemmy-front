@@ -123,7 +123,7 @@
 	import { browser } from '$app/environment';
 	import type { PostView } from 'lemmy-js-client';
 	import { Icon } from 'sheodox-ui';
-	import { hasVideoExtension } from './post-utils';
+	import { makePostAssertions } from './post-utils';
 
 	export let postView: PostView;
 
@@ -135,8 +135,9 @@
 	let videoActivated = false;
 	const embedToken = {};
 
-	$: videoFileUrl = postView.post.url && hasVideoExtension(postView.post.url) ? postView.post.url : undefined;
-	$: embedVideoUrl = postView.post.embed_video_url || undefined;
+	$: postAssertions = makePostAssertions(postView);
+	$: videoFileUrl = postAssertions.videoFileUrl;
+	$: embedVideoUrl = postAssertions.embedVideoUrl;
 	// make youtube embeds use the privacy-enhanced host and start paused
 	$: embedIframeSrc =
 		embedVideoUrl?.includes('youtube.com') || embedVideoUrl?.includes('youtu.be')

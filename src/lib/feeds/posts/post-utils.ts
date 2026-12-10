@@ -43,7 +43,7 @@ export function hasVideoExtension(url?: string) {
 
 	try {
 		const u = new URL(url);
-		return /\.(mp4|webm)$/.test(u.pathname);
+		return /\.(mp4|webm)$/i.test(u.pathname);
 	} catch (e) {
 		return false;
 	}
@@ -72,6 +72,12 @@ export function getPlatformEmbedVideoUrl(url?: string): string | undefined {
 		if (host === 'vimeo.com') {
 			const id = u.pathname.slice(1).split('/')[0];
 			return /^\d+$/.test(id ?? '') ? `https://player.vimeo.com/video/${id}` : undefined;
+		}
+		if (host === 'redgifs.com') {
+			// the /ifr/ page is made for embedding (no X-Frame-Options), the
+			// direct mp4 name can't be derived from the watch slug
+			const m = u.pathname.match(/^\/(?:watch|ifr)\/([\w-]+)/i);
+			return m ? `https://www.redgifs.com/ifr/${m[1]}` : undefined;
 		}
 	} catch (e) {
 		return undefined;
