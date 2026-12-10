@@ -1,106 +1,142 @@
 <div align="center">
 	<img src="static/logo.svg?sanitize=true" width="160" height="160" alt="logo">
-	<h1>Alexandrite</h1>
+	<h1>lemmy-front</h1>
 </div>
 
-[Alexandrite](https://alexandrite.app/) is a beautiful desktop-first alternative web UI for [Lemmy](https://join-lemmy.org/), a social link aggregator and discussion forum for the [Fediverse](https://simple.wikipedia.org/wiki/Fediverse).
+**lemmy-front** is a personal, self-hosted web UI for [Lemmy](https://join-lemmy.org/) — a **fork of [Alexandrite](https://github.com/sheodox/alexandrite)** by [sheodox](https://github.com/sheodox).
 
-## Fork: lemmy-front
+Alexandrite is a beautiful desktop-first alternative frontend for Lemmy, a social link aggregator and discussion forum for the [Fediverse](https://simple.wikipedia.org/wiki/Fediverse). This fork keeps its look and feel, and adds the reading flow, media embedding and self-hosting bits I missed — see [below](#what-this-fork-changes). The upstream project does all the heavy lifting; if you like Alexandrite, consider [supporting its author](https://www.buymeacoffee.com/sheodox).
 
-This repository is a **fork of [sheodox/alexandrite](https://github.com/sheodox/alexandrite)** (upstream commit `452a180`), maintained as a personal, self-hosted Lemmy frontend ("lemmy-front").
+## What this fork changes
 
-### License / license compliance
+### Reading & navigation
 
-Both the upstream project and this fork are licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE), which is the same license text as the upstream project. In accordance with the AGPL-3.0:
+- **Scroll-read**: posts are marked as read when they fully leave the viewport (not while they scroll past). Read posts get a small eye icon in the vote row — no dimming — which toggles read/unread on click; the post menu also has a "mark as read/unread" action.
+- **Timeline persistence**: feed contents and the exact scroll position are kept per URL. Going to the settings, opening a post and pressing back (or switching feeds) returns you to the same spot without the feed reloading. The refresh button deliberately bypasses the cache.
+- **Hide read posts only in your personal feed** (opt-in via settings). Community and user feeds always show read posts — you can't lose content there.
+- **Centered post overlay**: opening a post from the feed shows it as a centered overlay instead of a side column, so your attention doesn't bounce between columns.
+- **Comment tools**: "collapse all / expand all" in posts, a copy-link button on comments and a jump-to-parent action.
 
-- This repository is the **complete corresponding source code** of the deployed fork, including all modifications (each change is a commit in the git history, see the `feature/*` branches).
-- The license text is shipped unchanged in [LICENSE](LICENSE) and applies to the whole work.
-- Anyone who interacts with this software over a network (i.e. every visitor of a self-hosted deployment) is entitled to the source code; this is satisfied by this public repository.
+### Media embedding
+
+- **Inline video playback in the feed and post view.** Links to video platforms embed their player directly instead of showing a plain link card:
+  - YouTube (all link forms: `watch?v=`, `youtu.be`, Shorts, `/live/`, embed links), including the privacy-friendly `youtube-nocookie` host
+  - PeerTube — any self-hosted fediverse instance (`/w/…` short links and `videos/watch/…`)
+  - Vimeo and Odysee
+  - direct video files (`.mp4`/`.webm`) play natively with controls, volume and picture-in-picture
+- **Sane playback behavior**: videos show a thumbnail facade first; the player starts muted when the video is fully in the viewport and pauses again when it scrolls out (keeping the position where the platform's player API allows it). At most one video plays at a time, and opening a post pauses the videos behind it.
+- **Images**: capped at reasonable heights in cards and the post view (like Reddit or PieFed), clicking opens a fullscreen lightbox with zoom & pan.
+
+### Feeds
+
+- **Keyword filter**: hide posts matching keywords or regular expressions from your feeds (settings → feed filter), e.g. to mute topics you're not interested in.
+- **Copy link** button on posts (copies the post URL to the clipboard).
+
+### Self-hosting extras
+
+- **Auth gate (login page in front of the app)**: a tiny, dependency-free reverse-auth proxy in [`proxy/`](proxy/) with a login page styled like Alexandrite, so bots and scrapers never reach the app or the Lemmy backend through your site — see [deployment](#deployment).
+- **Custom site name & favicon** via environment variables, so the deployment shows up under your own name.
+
+## License / license compliance
+
+Alexandrite and this fork are licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. In accordance with the AGPL-3.0:
+
+- This repository is the complete corresponding source code of the fork, including all modifications (every change is a commit in the git history). It was forked from upstream commit `452a180`.
+- The license text is shipped unchanged in [LICENSE](LICENSE) and applies to the whole work, including this README's fork notice and the attribution above.
+- Anyone interacting with this software over a network is entitled to the source code; the public repository satisfies this.
 - No additional restrictions are imposed beyond the AGPL-3.0.
 
-### Changes in this fork
+## Deployment
 
-- **Scroll-read**: posts are marked as read when they fully leave the scroll viewport (shown as an eye icon in the vote row, not by hiding/dimming)
-- **Timeline persistence**: feed contents and scroll position are kept per URL, so navigating back (from a post, settings, ...) returns to the exact same spot without reloading
-- **Hide read posts only in the personal feed**: community and user feeds always show read posts
-- **Custom site name** via `ALEXANDRITE_SITE_NAME` and a custom favicon
-- **Optional auth proxy** (`proxy/`): a small login page in front of the app (see below), so the instance is not exposed to scrapers/bots when published via a reverse proxy
+Everything runs in Docker; `git clone` + `docker build` is all it takes. The app image listens on `PORT` (default 3000) inside the container and does **not** do TLS — put your own reverse proxy (nginx, NPM, Caddy, Traefik, …) in front of it for HTTPS.
 
-Alexandrite comes packed full of features!
-
-- Infinite scrolling
-- View posts in an overlay or side-by-side with the feed in a second column so you don't lose your spot
-- Customizable theme hue
-- Powerful account switcher, login to different accounts across the same or different instances simultaneously in different browser tabs
-- Most mod tools
-- Supports most markdown formatting
-
-## Support Development
-
-A lot of time and effort has gone into Alexandrite. If you would like to support development you can [Buy Me a Coffee](https://www.buymeacoffee.com/sheodox). I really appreciate all the support!
-
-## Self Hosting
-
-Alexandrite supports self hosting with a few configuration options. Check out the [example environment variable config](.env.example) to see what options can be passed as arguments to `docker`.
-
-### Using Docker
-
-The easiest way to host Alexandrite would be using a prebuilt image, or building from source using the provided [Dockerfile](Dockerfile).
-
-The app listens inside the container to port `3000` and doesn't provide HTTPs, you'll probably want to configure your own reverse proxy between the internet and Alexandrite to provide HTTPS.
-
-Run using:
+### 1. Build the app image
 
 ```bash
-docker run -p 3000:3000 ghcr.io/sheodox/alexandrite:latest
+git clone git@github.com:EarlofBurl/lemmy-front.git
+cd lemmy-front
+docker build -t lemmy-front:latest .
 ```
 
-Or, with some customized options:
+### 2a. Run without auth gate
 
 ```bash
-docker run -p 3000:3000 --env 'ALEXANDRITE_DEFAULT_INSTANCE=programming.dev' ghcr.io/sheodox/alexandrite:latest
+docker run -d --name lemmy-front --restart unless-stopped \
+  -p 8536:3000 \
+  -e HOST=0.0.0.0 \
+  -e PORT=3000 \
+  -e ALEXANDRITE_DEFAULT_INSTANCE=lemmy.world \
+  -e ALEXANDRITE_FORCE_INSTANCE=lemmy.world \
+  -e ALEXANDRITE_SITE_NAME=Lemmy \
+  lemmy-front:latest
 ```
 
-Or as part of a docker compose setup:
+Point your reverse proxy at `http://<host>:8536/`. Note that `ALEXANDRITE_FORCE_INSTANCE` expects the **Lemmy** host name, not the host name of this deployment.
 
-```yaml
-version: '3.7'
-services:
-  # ...
-  alexandrite:
-    image: ghcr.io/sheodox/alexandrite:latest
-    ports:
-      - 3000:3000
-    environment:
-      # example config only allowing logins to example.com
-      # with no links to Lemmy docs, or an instance list
-      ALEXANDRITE_DEFAULT_INSTANCE: example.com
-      ALEXANDRITE_WELCOME_LEMMY_HELP: false
-      ALEXANDRITE_WELCOME_INSTANCE_HELP: false
-      ALEXANDRITE_FORCE_INSTANCE: example.com
-```
+### 2b. Run with auth gate (recommended for public deployments)
 
-### Serverless
-
-You can alternatively host Alexandrite on the serverless platforms supported by [Sveltekit's `adapter-auto`](https://kit.svelte.dev/docs/adapter-auto). It should be pretty low on resource usage, as SSR is disabled.
-
-## Contributing
-
-PRs are welcome! The app is written in [Svelte](https://svelte.dev/) using [Sveltekit](https://kit.svelte.dev/), running with SSR disabled, as all interactions with Lemmy are done client-side using [`lemmy-js-client`](https://github.com/LemmyNet/lemmy-js-client).
-
-One small warning, I really enjoy figuring out how things work and doing things myself for the learning experience instead of using third party libraries. The UI is written using my own very sparsely documented [UI/component library](https://github.com/sheodox/sheodox-ui) that is a mix of pre-built components and Bootstrap/Tailwind-like utility classes. The [virtualized list renderer](src/lib/VirtualFeed.svelte) is also custom built.
-
-### Auth proxy (login page in front of the app)
-
-If you publish this fork on the internet through a reverse proxy, you can put `proxy/` in front of it so bots/scrapers only ever see a login page. It is a dependency-free Node server that serves a login page in the same layout as Alexandrite and only forwards requests with a valid auth cookie to the app:
+Build the proxy and put it in front of the app:
 
 ```bash
 cd proxy
 docker build -t lemmy-front-proxy .
-docker run -d --name lemmy-front-proxy -p 8537:8080 \
+
+docker run -d --name lemmy-front-proxy --restart unless-stopped --network host \
+  -e PORT=8537 \
   -e BACKEND_URL=http://localhost:8536 \
   -e PROXY_PASSWORD='<choose-a-strong-password>' \
+  -e SESSION_SECRET='<random-string-to-persist-sessions-across-restarts>' \
   lemmy-front-proxy
 ```
 
-Then point your reverse proxy (e.g. an npm `http-proxy`/`http-proxy-middleware` setup) at port `8537` instead of the app directly. The login password is set via `PROXY_PASSWORD`; sessions are HMAC-signed cookies (`SESSION_SECRET` to persist them across restarts, otherwise a random secret is used per start). `GET /logout` clears the cookie.
+Point your reverse proxy at `http://<host>:8537/` instead of the app. How it behaves:
+
+- Unauthenticated HTML requests are redirected to a login page (styled like the app), unauthenticated asset/API requests get `401`.
+- With a valid cookie (HMAC-signed) everything is proxied to the app; `GET /logout` clears the cookie again.
+- HTML responses are sent with `Cache-Control: no-store`, so no shared cache ever serves your pages without the gate.
+
+With `--network host` both containers talk over `localhost` (app on 8536, proxy on 8537). Without host networking, set `BACKEND_URL` to the app container's address.
+
+### Environment variables
+
+| Variable                                    | Default                          | Purpose                                    |
+| ------------------------------------------- | -------------------------------- | ------------------------------------------ |
+| `HOST` / `PORT`                             | `0.0.0.0` / `3000`               | what the app binds to inside the container |
+| `ALEXANDRITE_DEFAULT_INSTANCE`              | —                                | instance preselected for new visitors      |
+| `ALEXANDRITE_FORCE_INSTANCE`                | —                                | restrict logins to this Lemmy instance     |
+| `ALEXANDRITE_SITE_NAME`                     | —                                | custom site name shown in the UI           |
+| `ALEXANDRITE_WELCOME_LEMMY_HELP`            | `true`                           | show Lemmy intro on the login screen       |
+| `ALEXANDRITE_WELCOME_INSTANCE_HELP`         | `true`                           | show "find an instance" links              |
+| `ALEXANDRITE_WELCOME_ACCOUNT_CREATE_BUTTON` | `true`                           | show account creation button               |
+| proxy: `PORT` / `BACKEND_URL`               | `8080` / `http://localhost:3000` | proxy listen port / app address            |
+| proxy: `PROXY_PASSWORD`                     | —                                | **required** password for the login page   |
+| proxy: `SESSION_SECRET`                     | random per start                 | persists login sessions across restarts    |
+
+See [.env.example](.env.example) for the full list of app variables.
+
+## Development
+
+```bash
+npm install
+npm run dev          # dev server
+npm run check        # svelte-check
+npm run lint         # prettier + eslint
+npm run test:unit:ci # vitest
+npm run build        # production build
+```
+
+The app is written in [Svelte](https://svelte.dev/) / [SvelteKit](https://kit.svelte.dev/) and talks to Lemmy purely client-side via [`lemmy-js-client`](https://github.com/LemmyNet/lemmy-js-client). The UI uses the author's own component library [sheodox-ui](https://github.com/sheodox/sheodox-ui), and the virtualized feed list is custom built.
+
+### Syncing with upstream
+
+This repo tracks upstream with two remotes — `origin` (this fork) and `upstream` (Alexandrite). To pull in upstream changes:
+
+```bash
+git fetch upstream
+git merge upstream/main   # or: git rebase upstream/main
+# resolve conflicts, run npm run check && npm run test:unit:ci
+git push origin feature/scroll-read-timeline-persistence
+git push origin feature/scroll-read-timeline-persistence:main
+```
+
+The fork's work lives in `feature/scroll-read-timeline-persistence`, which is kept in sync with `main`.
