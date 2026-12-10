@@ -29,7 +29,7 @@
 	<ContentViewProvider store={cvStore}>
 		<PostsPage
 			on:more={() => more(data.query.type)}
-			on:refresh={() => refresh(data)}
+			on:refresh={() => refresh(data, false)}
 			feedType="user"
 			personView={data.personView}
 			{endOfFeed}
@@ -230,8 +230,10 @@
 		return b.score - a.score;
 	});
 
-	function refresh(data: PageData) {
-		const cached = getCachedFeed(data.pageBaseUrl);
+	function refresh(data: PageData, useCache = true) {
+		// the cache is only used when navigating to the feed, an explicit
+		// refresh (button) always loads fresh data from the server
+		const cached = useCache ? getCachedFeed(data.pageBaseUrl) : undefined;
 		if (cached) {
 			// restore the previous feed state (timeline persistence) instead of
 			// reloading from scratch, paging continues after the cached items

@@ -3,7 +3,7 @@
 <ContentViewProvider store={cvStore}>
 	<PostsPage
 		on:more={more}
-		on:refresh={() => refresh(data)}
+		on:refresh={() => refresh(data, false)}
 		{endOfFeed}
 		feedType="top"
 		selectedType={data.query.type}
@@ -39,8 +39,10 @@
 		refresh(data);
 	}
 
-	function refresh(d: PageData) {
-		const cached = getCachedFeed(d.pageBaseUrl);
+	function refresh(d: PageData, useCache = true) {
+		// the cache is only used when navigating to the feed, an explicit
+		// refresh (button) always loads fresh data from the server
+		const cached = useCache ? getCachedFeed(d.pageBaseUrl) : undefined;
 		if (cached) {
 			// restore the previous feed state (timeline persistence) instead of
 			// reloading from scratch, paging continues after the cached items
