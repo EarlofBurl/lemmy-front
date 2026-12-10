@@ -41,13 +41,24 @@
 		position: relative;
 		z-index: 1;
 	}
+	/* cap card image height like reddit/piefed do, click opens the lightbox
+	   for the full-size image */
+	.card-image {
+		display: flex;
+		justify-content: center;
+		background: rgba(0, 0, 0, 0.25);
+	}
+	.card-image :global(img) {
+		width: auto;
+		max-width: 100%;
+		max-height: 30rem;
+		margin: 0 auto;
+		object-fit: contain;
+		cursor: zoom-in;
+	}
 </style>
 
-<article
-	class="post pb-4"
-	use:weakOnClick={{ onClick: dispatchOverlay, enabled: supportsOverlay }}
-	bind:this={articleEl}
->
+<article class="post pb-4" use:weakOnClick={{ onClick: dispatchOverlay, enabled: false }} bind:this={articleEl}>
 	<Stack dir="c" gap={2} cl="card post-preview-card">
 		{#if $postCardLayoutFrostedGlassBackground && postAssertions.imageSrc && !postView.post.nsfw}
 			<div class="background-glass" inert>

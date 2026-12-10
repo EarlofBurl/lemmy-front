@@ -20,8 +20,9 @@ interface MarkReadOnScrollParams {
 const observers = new Map<Element | null, IntersectionObserver>();
 // all content view stores that should be updated when a post is marked read
 const stores = new Set<ContentViewStore>();
-// posts we already sent a mark-read request for, to avoid spamming the API
-const pendingRead = new Set<number>();
+// in-flight mark-read requests, keyed by post id + direction, to avoid
+// spamming the API with duplicate calls (but still allow toggling back)
+const pendingRead = new Set<string>();
 
 function getObserver(root: Element | null): IntersectionObserver {
 	let observer = observers.get(root);
@@ -62,14 +63,15 @@ function getObserver(root: Element | null): IntersectionObserver {
 
 // mark a post as read/unread, both from scroll-read and from the UI toggle
 export async function setPostRead(postId: number, read: boolean) {
-	if (pendingRead.has(postId)) {
+	const key = `${postId}:${read}`;
+	if (pendingRead.has(key)) {
 		return;
 	}
 	const { client, loggedIn } = get(profile);
 	if (!loggedIn) {
 		return;
 	}
-	pendingRead.add(postId);
+	pendingRead.add(key);
 	try {
 		await client.markPostAsRead({ post_ids: [postId], read });
 		// update all visible feeds so the read state is reflected immediately
@@ -80,7 +82,8 @@ export async function setPostRead(postId: number, read: boolean) {
 		}
 	} catch (e) {
 		console.error('failed to mark post as read', e);
-		pendingRead.delete(postId);
+	} finally {
+		pendingRead.delete(key);
 	}
 }
 
@@ -95,7 +98,7 @@ export function markReadOnScroll(el: HTMLElement, params: MarkReadOnScrollParams
 
 	const observe = (p: MarkReadOnScrollParams) => {
 		el.dataset.postId = String(p.postView.post.id);
-		if (p.postView.read || pendingRead.has(p.postView.post.id)) {
+		if (p.postView.read || pendingRead.has(`${p.postView.post.id}:true`)) {
 			observer.unobserve(el);
 			return;
 		}

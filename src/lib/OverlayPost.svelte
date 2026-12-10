@@ -11,8 +11,10 @@
 	.post-container {
 		height: 100%;
 		width: 100%;
-		right: 0;
 		position: absolute;
+		left: 0;
+		right: 0;
+		margin: 0 auto;
 		overflow: auto;
 		background: var(--sx-gray-875);
 	}
@@ -22,8 +24,9 @@
 	}
 	@media (min-width: 800px) {
 		.post-container {
-			width: 75vw;
+			width: min(75vw, 60rem);
 			border-left: 2px solid var(--sx-gray-400);
+			border-right: 2px solid var(--sx-gray-400);
 		}
 	}
 </style>

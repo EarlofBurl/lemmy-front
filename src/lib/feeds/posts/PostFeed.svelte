@@ -1,3 +1,13 @@
+<style lang="scss">
+	/* keep the filter/sort bar visible while scrolling the feed */
+	.toolbar {
+		position: sticky;
+		top: 0;
+		z-index: 30;
+		background: var(--sx-gray-875);
+	}
+</style>
+
 <div class="post-feed f-1">
 	<Stack dir="column" gap={1}>
 		<div class="toolbar f-row justify-content-between align-items-center gap-4 p-4 f-wrap">

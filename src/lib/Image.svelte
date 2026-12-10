@@ -151,9 +151,16 @@
 	// the lightbox always shows the full-size image, without thumbnail params
 	$: srcWithSize = mode === 'thumbnail' ? src.split('&thumbnail=')[0] : src;
 
-	function onImageClick() {
-		if (lightbox && mode === 'full') {
-			lightboxOpen = true;
+	function onImageClick(e: MouseEvent) {
+		if (mode === 'full') {
+			// never let an image click bubble up to the post card, it would
+			// open the post overlay instead of the lightbox
+			e.stopPropagation();
+			if (lightbox) {
+				lightboxOpen = true;
+			} else {
+				toggleSize();
+			}
 		} else {
 			toggleSize();
 		}
