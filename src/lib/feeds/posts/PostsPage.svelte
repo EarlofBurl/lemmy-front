@@ -117,7 +117,6 @@
 	import CommunityHeader from './CommunityHeader.svelte';
 	import UserHeader from './UserHeader.svelte';
 	import type { FeedType } from '$lib/feed-filters';
-	import { getAppContext } from '$lib/app-context';
 	import { getSettingsContext, type FeedLayout } from '$lib/settings-context';
 	import PostPage from '$lib/PostPage.svelte';
 	import {
@@ -145,8 +144,7 @@
 	export let selectedListing: string; // default 'local';
 	export let selectedSort: string; // default 'Hot';
 
-	const { screenDimensions, navSidebarOpen } = getAppContext();
-	const { sidebarVisible, feedLayout: feedLayoutSetting, navSidebarDocked } = getSettingsContext();
+	const { sidebarVisible, feedLayout: feedLayoutSetting } = getSettingsContext();
 
 	const cvStore = getContentViewStore();
 
@@ -196,24 +194,17 @@
 
 	cvHeaderStore.set(cvs);
 
-	const feedLayout = derived(
-		[feedLayoutSetting, screenDimensions, sidebarVisible],
-		([layout, dims, sidebarVisible]): FeedLayout => {
-			// non-auto layouts should use their desired layout regardless
-			if (layout !== 'AUTO') {
-				return layout;
-			}
-
-			// AUTO layouts should choose one based on the viewport width.
-			// just comparing against some rough estimates of what "looks good"
-			let columnDesiredWidth = 1600 + (sidebarVisible ? 500 : 0) + ($navSidebarDocked && $navSidebarOpen ? 350 : 0);
-
-			if (dims.width > columnDesiredWidth) {
-				return 'COLUMNS';
-			}
-			return 'OVERLAY';
+	const feedLayout = derived([feedLayoutSetting], ([layout]): FeedLayout => {
+		// non-auto layouts should use their desired layout regardless
+		if (layout !== 'AUTO') {
+			return layout;
 		}
-	);
+
+		// AUTO always uses the centered overlay, so attention doesn't jump
+		// between center and the side column (COLUMNS can still be picked
+		// explicitly in the feed layout settings)
+		return 'OVERLAY';
+	});
 
 	$: isMyFeed = personView ? personView.person.local && personView.person.name === $profile.username : false;
 

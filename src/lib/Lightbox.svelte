@@ -3,7 +3,8 @@
 		position: fixed;
 		inset: 0;
 		background: rgba(0, 0, 0, 0.9);
-		z-index: 1000;
+		/* above the post overlay (1000), so zoomed images cover everything */
+		z-index: 2000;
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -45,34 +46,39 @@
 	}
 </style>
 
-<!-- svelte-ignore a11y-click-events-have-key-events -->
-<!-- svelte-ignore a11y-no-static-element-interactions -->
-<div class="lightbox-backdrop" on:click={close} on:keydown={onKeydown}>
-	<div class="lightbox-controls">
-		<button on:click|stopPropagation={zoomIn} aria-label="Zoom in">+</button>
-		<button on:click|stopPropagation={zoomOut} aria-label="Zoom out">−</button>
-		<button on:click|stopPropagation={reset} aria-label="Reset zoom">1:1</button>
-		<button on:click|stopPropagation={close} aria-label="Close">✕</button>
+<!-- rendered in a Portal so position:fixed is relative to the viewport, not
+     to the virtual feed item (which has contain:layout) -->
+<Portal>
+	<!-- svelte-ignore a11y-click-events-have-key-events -->
+	<!-- svelte-ignore a11y-no-static-element-interactions -->
+	<div class="lightbox-backdrop" on:click={close} on:keydown={onKeydown}>
+		<div class="lightbox-controls">
+			<button on:click|stopPropagation={zoomIn} aria-label="Zoom in">+</button>
+			<button on:click|stopPropagation={zoomOut} aria-label="Zoom out">−</button>
+			<button on:click|stopPropagation={reset} aria-label="Reset zoom">1:1</button>
+			<button on:click|stopPropagation={close} aria-label="Close">✕</button>
+		</div>
+		<!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
+		<img
+			{src}
+			alt=""
+			class="lightbox-img"
+			class:dragging
+			style="transform: translate({panX}px, {panY}px) scale({scale});"
+			on:click|stopPropagation
+			on:wheel|preventDefault={onWheel}
+			on:pointerdown={onPointerDown}
+			on:pointermove={onPointerMove}
+			on:pointerup={onPointerUp}
+			on:pointercancel={onPointerUp}
+		/>
 	</div>
-	<!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
-	<img
-		{src}
-		alt=""
-		class="lightbox-img"
-		class:dragging
-		style="transform: translate({panX}px, {panY}px) scale({scale});"
-		on:click|stopPropagation
-		on:wheel|preventDefault={onWheel}
-		on:pointerdown={onPointerDown}
-		on:pointermove={onPointerMove}
-		on:pointerup={onPointerUp}
-		on:pointercancel={onPointerUp}
-	/>
-</div>
+</Portal>
 
 <script lang="ts">
 	import { createEventDispatcher, onMount, onDestroy } from 'svelte';
 	import { browser } from '$app/environment';
+	import { Portal } from 'sheodox-ui';
 
 	export let src: string;
 
