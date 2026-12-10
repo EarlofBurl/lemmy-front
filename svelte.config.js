@@ -17,14 +17,12 @@ const config = {
 			directives: {
 				'script-src': ['self'],
 				'frame-ancestors': ['none'],
-				// iframes are only used for video embeds (PostVideo), keep the
-				// allowlist limited to the supported embed platforms
-				'frame-src': [
-					'https://www.youtube-nocookie.com',
-					'https://www.youtube.com',
-					'https://www.redgifs.com',
-					'https://player.vimeo.com'
-				]
+				// embeds (PostVideo) come from youtube, redgifs, vimeo, odysee
+				// and arbitrary self-hosted peertube instances, so any https
+				// host may be framed; which urls actually become iframes is
+				// restricted in post-utils (getPlatformEmbedVideoUrl) to the
+				// known video platforms
+				'frame-src': ['https:']
 			}
 		}
 	}

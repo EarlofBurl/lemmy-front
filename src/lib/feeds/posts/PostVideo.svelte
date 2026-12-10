@@ -224,6 +224,10 @@
 				// allows pause/resume via postMessage so the video keeps its
 				// position when scrolled out and back in
 				u.searchParams.set('enablejsapi', '1');
+			} else if (u.pathname.startsWith('/videos/embed/')) {
+				// peertube embeds (any fediverse instance host)
+				u.searchParams.set('autoplay', '1');
+				u.searchParams.set('muted', '1');
 			}
 			return u.toString();
 		} catch (e) {

@@ -50,6 +50,42 @@ describe('getPlatformEmbedVideoUrl', () => {
 			'https://www.youtube-nocookie.com/embed/xyz123ABC'
 		);
 	});
+
+	it('derives peertube watch urls to the embed page', () => {
+		expect(getPlatformEmbedVideoUrl('https://framatube.org/videos/watch/c5e80814-7b1d-4b8c-8c7b-7f061bd7f87b')).toBe(
+			'https://framatube.org/videos/embed/c5e80814-7b1d-4b8c-8c7b-7f061bd7f87b'
+		);
+	});
+
+	it('derives peertube /w/ short urls to the embed page', () => {
+		expect(getPlatformEmbedVideoUrl('https://tilvids.club/w/qrqw21Shpof1iCDyHUCDWc')).toBe(
+			'https://tilvids.club/videos/embed/qrqw21Shpof1iCDyHUCDWc'
+		);
+	});
+
+	it('passes through peertube embed metadata urls from any instance', () => {
+		expect(getPlatformEmbedVideoUrl('https://peertube.example/videos/embed/abc123')).toBe(
+			'https://peertube.example/videos/embed/abc123'
+		);
+	});
+
+	it('derives odysee content urls to the embed form', () => {
+		expect(getPlatformEmbedVideoUrl('https://odysee.com/@Odysee:8/nomoreads:f')).toBe(
+			'https://odysee.com/$/embed/@Odysee:8/nomoreads:f'
+		);
+	});
+
+	it('passes through odysee embed urls', () => {
+		expect(getPlatformEmbedVideoUrl('https://odysee.com/$/embed/@Odysee:8/nomoreads:f')).toBe(
+			'https://odysee.com/$/embed/@Odysee:8/nomoreads:f'
+		);
+	});
+
+	it('recognizes vimeo player metadata urls', () => {
+		expect(getPlatformEmbedVideoUrl('https://player.vimeo.com/video/123456789')).toBe(
+			'https://player.vimeo.com/video/123456789'
+		);
+	});
 });
 
 describe('hasVideoExtension', () => {

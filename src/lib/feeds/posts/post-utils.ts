@@ -77,15 +77,35 @@ export function getPlatformEmbedVideoUrl(url?: string): string | undefined {
 		if (ytId) {
 			return `https://www.youtube-nocookie.com/embed/${ytId}`;
 		}
-		if (host === 'vimeo.com') {
-			const id = u.pathname.slice(1).split('/')[0];
-			return /^\d+$/.test(id ?? '') ? `https://player.vimeo.com/video/${id}` : undefined;
+		if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+			const id = u.pathname.match(/^\/(?:video\/)?(\d+)/)?.[1];
+			return id ? `https://player.vimeo.com/video/${id}` : undefined;
 		}
 		if (host === 'redgifs.com') {
 			// the /ifr/ page is made for embedding (no X-Frame-Options), the
 			// direct mp4 name can't be derived from the watch slug
 			const m = u.pathname.match(/^\/(?:watch|ifr)\/([\w-]+)/i);
 			return m ? `https://www.redgifs.com/ifr/${m[1]}` : undefined;
+		}
+		if (host === 'odysee.com') {
+			if (u.pathname.startsWith('/$/embed/')) {
+				return url;
+			}
+			// content urls embed as /$/embed/{claim path}, e.g.
+			// /@channel:8/name:f -> /$/embed/@channel:8/name:f
+			return /^\/@/.test(u.pathname) ? `https://odysee.com/$/embed${u.pathname}` : undefined;
+		}
+		// peertube instances live on arbitrary (fediverse) hosts, recognize
+		// them by their url patterns. the /w/ page refuses framing (x-frame-
+		// options deny) and must be converted to the embed page; short ids
+		// work for the embed page as well as full uuids
+		const peertubeWatch = u.pathname.match(/^\/videos\/(?:watch|embed)\/([\w-]+)/);
+		if (peertubeWatch) {
+			return `${u.origin}/videos/embed/${peertubeWatch[1]}`;
+		}
+		const peertubeShort = u.pathname.match(/^\/w\/([A-Za-z0-9]{6,24})$/);
+		if (peertubeShort) {
+			return `${u.origin}/videos/embed/${peertubeShort[1]}`;
 		}
 	} catch (e) {
 		return undefined;
@@ -155,20 +175,21 @@ export function makePostAssertions(pv: PostView, myUserId?: number): PostAsserti
 	// can play, so redgifs posts always use their /ifr/ iframe player
 	const isRedgifsPost = isRedgifsUrl(pv.post.url) || isRedgifsUrl(pv.post.embed_video_url);
 	const redgifSlug = redgifsWatchSlug(pv.post.url) ?? redgifsWatchSlug(pv.post.embed_video_url);
+	// direct video files (from the link or og:video metadata) play natively;
+	// redgifs media is hotlink-protected and never plays in a <video> tag
+	const videoFileUrl =
+		!isRedgifsPost && hasVideoExtension(pv.post.url)
+			? pv.post.url
+			: !isRedgifsPost && hasVideoExtension(pv.post.embed_video_url)
+			? pv.post.embed_video_url
+			: undefined;
+	// iframe players only for platforms we know how to embed; arbitrary
+	// og:video metadata is not iframed
 	const rawEmbedVideoUrl = isRedgifsPost
 		? redgifSlug
 			? `https://www.redgifs.com/ifr/${redgifSlug}`
 			: undefined
-		: getPlatformEmbedVideoUrl(pv.post.embed_video_url) ||
-		  getPlatformEmbedVideoUrl(pv.post.url) ||
-		  pv.post.embed_video_url ||
-		  undefined;
-	const videoFileUrl =
-		!isRedgifsPost && hasVideoExtension(pv.post.url)
-			? pv.post.url
-			: !isRedgifsPost && rawEmbedVideoUrl && hasVideoExtension(rawEmbedVideoUrl)
-			? rawEmbedVideoUrl
-			: undefined;
+		: getPlatformEmbedVideoUrl(pv.post.embed_video_url) || getPlatformEmbedVideoUrl(pv.post.url) || undefined;
 	const embedVideoUrl = videoFileUrl ? undefined : rawEmbedVideoUrl;
 
 	const hasParts = {
