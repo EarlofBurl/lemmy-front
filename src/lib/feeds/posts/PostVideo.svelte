@@ -106,13 +106,12 @@
 	}
 </style>
 
-<div class="post-video">
+<div class="post-video" bind:this={rootEl}>
 	{#if videoFileUrl && !videoFailed}
 		<video
 			bind:this={videoEl}
 			src={videoFileUrl}
 			controls
-			autoplay
 			muted
 			loop
 			playsinline
@@ -134,10 +133,10 @@
 				allowfullscreen
 			/>
 		{:else}
-			<!-- click-to-play facade; auto-activates when scrolled into view,
-			     but only one iframe at a time so lists don't load dozens of
-			     heavy embeds at once -->
-			<button class="video-facade" bind:this={facadeEl} on:click|stopPropagation={activate}>
+			<!-- click-to-play facade; visibility-driven: mounts the player
+			     when scrolled into view, unmounts it when it leaves the
+			     viewport, so only visible videos play and load -->
+			<button class="video-facade" on:click|stopPropagation={activate}>
 				{#if facadeImageUrl}
 					<img src={facadeImageUrl} alt="" />
 				{/if}
@@ -158,9 +157,9 @@
 </div>
 
 <script lang="ts" context="module">
-	// limits how many iframe embeds are active (playing) at the same time
-	const activeEmbeds = new Set<object>();
-	const MAX_ACTIVE_EMBEDS = 1;
+	// visibility thresholds at which the observer re-evaluates playback
+	const VISIBLE_PLAY = 0.25;
+	const VISIBLE_ACTIVATE = 0.5;
 </script>
 
 <script lang="ts">
@@ -172,16 +171,14 @@
 
 	export let postView: PostView;
 
+	let rootEl: HTMLElement;
 	let videoEl: HTMLVideoElement;
-	let facadeEl: HTMLElement;
 	let volume = 0;
 	// a native video file that failed to load (dead link, hotlink
 	// protection) falls back to an external link
 	let videoFailed = false;
-	// iframe embeds start as a facade and activate on click or when scrolled
-	// into view (only one at a time)
+	// iframe embeds mount their player only while visible
 	let videoActivated = false;
-	const embedToken = {};
 
 	$: postAssertions = makePostAssertions(postView);
 	$: videoFileUrl = postAssertions.videoFileUrl;
@@ -193,9 +190,7 @@
 		(embedVideoUrl?.includes('youtube-nocookie.com/embed/')
 			? `https://i.ytimg.com/vi/${embedVideoUrl.split('/embed/')[1]?.split('?')[0]}/hqdefault.jpg`
 			: undefined);
-	// the iframe mounts when the facade activates (click or ≥60% visible),
-	// so autoplay is always wanted then; muted autoplay is what browsers
-	// allow without user interaction
+	// muted autoplay is what browsers allow without user interaction
 	$: embedIframeSrc = withAutoplayParams(embedVideoUrl);
 
 	function withAutoplayParams(url?: string) {
@@ -216,38 +211,49 @@
 	}
 
 	function activate() {
-		if (videoActivated) {
-			return;
-		}
 		videoActivated = true;
-		if (!videoFileUrl) {
-			activeEmbeds.add(embedToken);
-		}
 	}
 
-	let embedObserver: IntersectionObserver | undefined;
+	function deactivate() {
+		// unmounting the iframe is the only way to stop a cross-origin
+		// embed player; it re-activates when scrolled back into view
+		videoActivated = false;
+	}
+
+	// every video starts playing when it is scrolled into view and stops
+	// when it leaves the viewport: native videos are paused/resumed, iframe
+	// players mount/unmount
+	let visibilityObserver: IntersectionObserver | undefined;
 
 	onMount(() => {
-		if (!browser || videoFileUrl || videoActivated || typeof IntersectionObserver === 'undefined' || !facadeEl) {
+		if (!browser || typeof IntersectionObserver === 'undefined' || !rootEl) {
 			return;
 		}
-		embedObserver = new IntersectionObserver(
+		visibilityObserver = new IntersectionObserver(
 			(entries) => {
 				for (const entry of entries) {
-					if (entry.isIntersecting && entry.intersectionRatio >= 0.6 && activeEmbeds.size < MAX_ACTIVE_EMBEDS) {
-						activate();
-						embedObserver?.disconnect();
+					if (videoFileUrl) {
+						if (entry.intersectionRatio >= VISIBLE_PLAY) {
+							videoEl?.play().catch(() => {});
+						} else if (entry.intersectionRatio === 0) {
+							videoEl?.pause();
+						}
+					} else if (embedVideoUrl) {
+						if (entry.intersectionRatio >= VISIBLE_ACTIVATE) {
+							activate();
+						} else if (entry.intersectionRatio === 0) {
+							deactivate();
+						}
 					}
 				}
 			},
-			{ threshold: [0.6] }
+			{ threshold: [0, VISIBLE_PLAY, VISIBLE_ACTIVATE] }
 		);
-		embedObserver.observe(facadeEl);
+		visibilityObserver.observe(rootEl);
 	});
 
 	onDestroy(() => {
-		embedObserver?.disconnect();
-		activeEmbeds.delete(embedToken);
+		visibilityObserver?.disconnect();
 	});
 
 	function onVolumeChange(e: Event) {
