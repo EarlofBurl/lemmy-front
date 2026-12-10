@@ -15,7 +15,7 @@
 	}
 </style>
 
-<section class:maybe-deleting={maybeDeleting}>
+<section id="comment-{contentView.view.comment.id}" class:maybe-deleting={maybeDeleting}>
 	<Stack gap={2} dir="c">
 		<Stack gap={1} dir="r" align="center" cl="f-wrap responsive-text">
 			{#if !showPost}
@@ -101,6 +101,10 @@
 					votePending={$voteState.busy}
 				/>
 				<IconLink icon="link" text="Show in context" href="/{$profile.instance}/comment/{contextCommentId}" small />
+				<IconButton icon="copy" text="Copy link" small on:click={onCopyLink} />
+				{#if parentCommentId !== null}
+					<IconButton icon="turn-up" text="Jump to parent" small on:click={onJumpToParent} />
+				{/if}
 				{#if maybeDeleting}
 					<BusyButton
 						cl="danger small sx-font-size-2"
@@ -234,6 +238,7 @@
 		createStatefulForm,
 		type ActionFn,
 		createStatefulAction,
+		copyToClipboard,
 		type ExtraAction,
 		submitOnHardEnter
 	} from '../utils';
@@ -358,6 +363,21 @@
 
 	$: collapseMsg = collapsed ? 'Show comment' : 'Hide comment';
 	$: contextCommentId = getCommentContextId(contentView.view);
+
+	// path looks like "0.123.456", the parent is the second to last segment
+	$: parentCommentId = (() => {
+		const parts = contentView.view.comment.path.split('.');
+		return parts.length > 2 ? Number(parts[parts.length - 2]) : null;
+	})();
+
+	function onCopyLink() {
+		copyToClipboard(`${location.origin}/${$profile.instance}/comment/${contentView.view.comment.id}`);
+		createAutoExpireToast({ message: 'Link copied to clipboard' });
+	}
+
+	function onJumpToParent() {
+		document.getElementById(`comment-${parentCommentId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+	}
 	$: isCommunityModerator =
 		$siteMeta.my_user?.moderates?.some((m) => m.community.id === contentView.communityId) ?? false;
 	const { weaklyGetCommunity } = getCommunityContext();

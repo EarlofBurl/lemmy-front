@@ -203,7 +203,11 @@
 			'show-modlog-moderated',
 			AlexandriteSettingsDefaults.showModlogWarningModerated
 		),
-		cssVariables = writable<Record<string, string | number>>({});
+		cssVariables = writable<Record<string, string | number>>({}),
+		postFilterKeywords = localStorageBackedStore(
+			'post-filter-keywords',
+			AlexandriteSettingsDefaults.postFilterKeywords
+		);
 
 	const sxColorScheme = getSxColorSchemeContext();
 
@@ -288,7 +292,8 @@
 		postCardLayoutFrostedGlassBackground,
 		commentDefaultSort,
 		showModlogWarning,
-		showModlogWarningModerated
+		showModlogWarningModerated,
+		postFilterKeywords
 	});
 
 	$: instanceText = $profile.username ? `${$profile.username}@${$profile.instance}` : $profile.instance;

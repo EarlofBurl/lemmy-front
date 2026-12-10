@@ -10,6 +10,13 @@
 			>
 		{/if}
 	</div>
+	<div class="mx-2 f-column gap-1">
+		<label for="post-filter-keywords" class="fw-bold"
+			>Hide posts matching these keywords (one per line, <code>/regex/</code> allowed; matches title, url, community, author)</label
+		>
+		<textarea id="post-filter-keywords" rows="4" bind:value={$postFilterKeywords} placeholder={'meme\n/politik/i'}
+		></textarea>
+	</div>
 	<div class="f-row gap-4 f-wrap align-items-start">
 		<ThemeSettings />
 	</div>
@@ -36,7 +43,8 @@
 		loadImagesAsWebp,
 		showModlogWarning,
 		showModlogWarningModerated,
-		showRelativeDates
+		showRelativeDates,
+		postFilterKeywords
 	} = getSettingsContext();
 
 	$: isModerator = !!$siteMeta.my_user?.moderates.length;

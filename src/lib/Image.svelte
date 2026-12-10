@@ -35,6 +35,10 @@
 	}
 </style>
 
+{#if lightboxOpen && lightbox}
+	<Lightbox src={srcWithSize} on:close={() => (lightboxOpen = false)} />
+{/if}
+
 {#if error}
 	<div
 		class="error align-items-center justify-content-center f-row"
@@ -62,7 +66,7 @@
 			loading={lazy ? 'lazy' : 'eager'}
 			title=""
 			style={imageStyle}
-			on:click={toggleSize}
+			on:click={onImageClick}
 			on:error={imageLoadError}
 			on:load={onLoad}
 			class:unknown-size={loadingHeight && !aspect}
@@ -81,11 +85,14 @@
 <script lang="ts">
 	import { Icon } from 'sheodox-ui';
 	import { getSettingsContext } from './settings-context';
+	import Lightbox from './Lightbox.svelte';
 	export let src: string;
 	export let mode: 'thumbnail' | 'full' = 'full';
 
 	export let full = mode === 'full';
 	export let resizable = true;
+	// open a fullscreen lightbox with zoom/pan on click instead of toggling size
+	export let lightbox = false;
 	export let nsfw = false;
 	export let lazy = true;
 	export let thumbnailResolution = 256;
@@ -137,6 +144,18 @@
 	function toggleSize() {
 		if (mode === 'full' && resizable) {
 			full = !full;
+		}
+	}
+
+	let lightboxOpen = false;
+	// the lightbox always shows the full-size image, without thumbnail params
+	$: srcWithSize = mode === 'thumbnail' ? src.split('&thumbnail=')[0] : src;
+
+	function onImageClick() {
+		if (lightbox && mode === 'full') {
+			lightboxOpen = true;
+		} else {
+			toggleSize();
 		}
 	}
 

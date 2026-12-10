@@ -31,6 +31,7 @@
 			lazy={false}
 			loadingHeight="20rem"
 			nsfw={$nsfwImageHandling === 'BLUR' && isNsfw}
+			lightbox
 		/>
 	{/if}
 </div>

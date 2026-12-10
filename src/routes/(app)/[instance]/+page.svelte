@@ -23,6 +23,8 @@
 	import ContentViewProvider from '$lib/ContentViewProvider.svelte';
 	import { createContentViewStore } from '$lib/content-views';
 	import { getCachedFeed, setCachedFeed, cachedFeedStart } from '$lib/feed-cache';
+	import { filterContentViews } from '$lib/feed-filter';
+	import { getSettingsContext } from '$lib/settings-context';
 	import { get } from 'svelte/store';
 	import { onDestroy } from 'svelte';
 
@@ -33,6 +35,7 @@
 		endOfFeed = false;
 
 	const cvStore = createContentViewStore();
+	const { postFilterKeywords } = getSettingsContext();
 
 	let loader: ReturnType<typeof initFeed>;
 	$: {
@@ -93,7 +96,7 @@
 		if (qs === location.search) {
 			loadingContentFailed = feedData.error;
 			endOfFeed = feedData.endOfFeed;
-			cvStore.append(feedData.contentViews);
+			cvStore.append(filterContentViews(feedData.contentViews, $postFilterKeywords));
 			setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
 			loadingContent = false;
 		}

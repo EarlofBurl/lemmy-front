@@ -7,6 +7,11 @@
 		color: var(--sx-gray-transparent-light);
 		display: inline-flex;
 		align-items: center;
+		background: none;
+		border: none;
+		padding: 0;
+		margin: 0;
+		cursor: pointer;
 	}
 </style>
 
@@ -16,11 +21,11 @@
 		<PostVoteButtons {postView} {voteState} {small} dir={dir === 'row' ? 'row' : 'column'} />
 		{#if postView.read}
 			<Tooltip>
-				<span slot="tooltip">Read</span>
-				<span class="post-read-indicator" class:small>
+				<span slot="tooltip">Read - click to mark as unread</span>
+				<button class="post-read-indicator" class:small on:click={() => setPostRead(postView.post.id, false)}>
 					<Icon icon="eye" />
-					<span class="sr-only">Read</span>
-				</span>
+					<span class="sr-only">Read - click to mark as unread</span>
+				</button>
 			</Tooltip>
 		{/if}
 	</svelte:fragment>
@@ -80,6 +85,13 @@
 					<Icon icon="circle-nodes" />
 					<span class="sr-only">{postLinkText}</span>
 				</a>
+			</Tooltip>
+			<Tooltip>
+				<span slot="tooltip">Copy link</span>
+				<button class="button {actionButtonClasses}" on:click={onCopyLink}>
+					<Icon icon="link" />
+					<span class="sr-only">Copy link</span>
+				</button>
 			</Tooltip>
 			<LogButton
 				text="Log PostView"
@@ -184,7 +196,7 @@
 	import UserBadges from './UserBadges.svelte';
 	import ExtraActions from '$lib/ExtraActions.svelte';
 	import type { PostFeatureType, PostView } from 'lemmy-js-client';
-	import { createStatefulAction, parseDate, toRelativeTime, type ExtraAction } from '$lib/utils';
+	import { createStatefulAction, parseDate, toRelativeTime, copyToClipboard, type ExtraAction } from '$lib/utils';
 	import { profile } from '$lib/profiles/profiles';
 	import { getContentViewStore, postViewToContentView } from '$lib/content-views';
 	import { getModActionPending, getModContext } from '$lib/mod/mod-context';
@@ -192,6 +204,7 @@
 	import PostVoteButtons from './PostVoteButtons.svelte';
 	import { createEventDispatcher } from 'svelte';
 	import { hasImageExtension, type PostLayoutAPI } from './post-utils';
+	import { setPostRead } from './scroll-read';
 	import PostCommentCount from './PostCommentCount.svelte';
 	import { getCommunityContext } from '$lib/community-context/community-context';
 	import { goto } from '$app/navigation';
@@ -426,6 +439,11 @@
 				href: `/${$profile.instance}/create/post?crosspost=${postView.post.id}`,
 				icon: 'clone'
 			});
+			options.push({
+				text: postView.read ? 'Mark as unread' : 'Mark as read',
+				icon: postView.read ? 'eye-slash' : 'eye',
+				click: () => setPostRead(postView.post.id, !postView.read)
+			});
 		}
 		if (loggedIn && !isMyPost) {
 			options.push({
@@ -535,6 +553,12 @@
 		createAutoExpireToast({
 			message: `${postView.creator.name} was blocked.`
 		});
+	}
+
+	function onCopyLink() {
+		const communityName = nameAtInstance(postView.community);
+		copyToClipboard(`${location.origin}/${$profile.instance}/c/${communityName}/post/${postView.post.id}`);
+		createAutoExpireToast({ message: 'Link copied to clipboard' });
 	}
 
 	async function blockCommunity() {

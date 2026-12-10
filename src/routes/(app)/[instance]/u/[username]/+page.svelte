@@ -168,6 +168,7 @@
 	import { createContentViewStore } from '$lib/content-views';
 	import type { ContentViewComment, ContentViewPost, ContentView } from '$lib/content-views';
 	import { getCachedFeed, setCachedFeed, cachedFeedStart } from '$lib/feed-cache';
+	import { filterContentViews } from '$lib/feed-filter';
 	import { get } from 'svelte/store';
 	import { onDestroy } from 'svelte';
 	import ModlogLink from '$lib/ModlogLink.svelte';
@@ -182,7 +183,7 @@
 
 	export let data;
 
-	const { showModlogWarning } = getSettingsContext();
+	const { showModlogWarning, postFilterKeywords } = getSettingsContext();
 	const { siteMeta } = getAppContext();
 	const cvStore = createContentViewStore();
 
@@ -298,7 +299,7 @@
 		const more = (await loader.next()).value;
 		if (qs === location.search) {
 			loadingContentFailed = more.error;
-			cvStore.append(filterContentType(more.contentViews, cvType));
+			cvStore.append(filterContentType(filterContentViews(more.contentViews, $postFilterKeywords), cvType));
 			endOfFeed = more.endOfFeed;
 			setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
 

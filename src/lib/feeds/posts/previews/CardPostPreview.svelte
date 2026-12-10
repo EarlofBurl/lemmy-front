@@ -73,7 +73,11 @@
 				<PostTitle {postView} on:overlay modeList={true} {supportsOverlay} />
 			</div>
 
-			{#if postAssertions.has.image}
+			{#if postAssertions.has.video}
+				<div class="px-2">
+					<PostVideo {postView} />
+				</div>
+			{:else if postAssertions.has.image}
 				<div class="card-image">
 					<CardPostImage {postView} />
 				</div>
@@ -114,6 +118,7 @@
 	import { Stack } from 'sheodox-ui';
 	import PostTitle from '../PostTitle.svelte';
 	import CardPostImage from './CardPostImage.svelte';
+	import PostVideo from '../PostVideo.svelte';
 	import PostTime from '../PostTime.svelte';
 	import { createEventDispatcher } from 'svelte';
 	import type { PostView } from 'lemmy-js-client';

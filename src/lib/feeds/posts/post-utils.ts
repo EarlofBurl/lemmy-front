@@ -51,11 +51,16 @@ export function hasVideoExtension(url?: string) {
 
 export interface PostAssertions {
 	imageSrc?: string;
+	// direct video file url (.mp4/.webm) if the post links one
+	videoFileUrl?: string;
+	// iframe-embeddable video (youtube, peertube, ...) from the link metadata
+	embedVideoUrl?: string;
 	// existence of certain types of embedded content
 	has: {
 		image: boolean;
 		body: boolean;
 		embed: boolean;
+		video: boolean;
 		any: boolean;
 	};
 	is: {
@@ -71,14 +76,20 @@ export function makePostAssertions(pv: PostView, myUserId?: number): PostAsserti
 		imageSrc = pv.post.url;
 	}
 
+	const videoFileUrl = hasVideoExtension(pv.post.url) ? pv.post.url : undefined;
+	const embedVideoUrl = pv.post.embed_video_url || undefined;
+
 	const hasParts = {
 		image: !!imageSrc,
 		body: !!pv.post.body?.trim(),
-		embed: !!pv.post.embed_title
+		embed: !!pv.post.embed_title,
+		video: !!videoFileUrl || !!embedVideoUrl
 	};
 
 	return {
 		imageSrc,
+		videoFileUrl,
+		embedVideoUrl,
 		// assertions about embedded contents
 		has: {
 			...hasParts,

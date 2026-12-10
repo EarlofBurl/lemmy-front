@@ -112,7 +112,11 @@
 						</Select>
 						<Search bind:value={searchText} placeholder="Search Comments" />
 					</Stack>
-					<IconButton cl="tertiary" on:click={reloadComments} icon="refresh" text="Refresh Comments" />
+					<Stack gap={2} dir="r" align="center">
+						<IconButton cl="tertiary" on:click={collapseAllComments} icon="compress" text="Collapse all" />
+						<IconButton cl="tertiary" on:click={expandAllComments} icon="expand" text="Expand all" />
+						<IconButton cl="tertiary" on:click={reloadComments} icon="refresh" text="Refresh Comments" />
+					</Stack>
 				</Stack>
 			</section>
 
@@ -339,6 +343,16 @@
 	function toggleCollapse(commentId: number) {
 		collapsedCommentSet.has(commentId) ? collapsedCommentSet.delete(commentId) : collapsedCommentSet.add(commentId);
 		collapsedComments = Array.from(collapsedCommentSet);
+	}
+
+	function collapseAllComments() {
+		collapsedCommentSet = new Set(commentViews.map((cv) => cv.comment.id));
+		collapsedComments = Array.from(collapsedCommentSet);
+	}
+
+	function expandAllComments() {
+		collapsedCommentSet = new Set();
+		collapsedComments = [];
 	}
 
 	$: rootPath = getRootPath(rootCommentId);

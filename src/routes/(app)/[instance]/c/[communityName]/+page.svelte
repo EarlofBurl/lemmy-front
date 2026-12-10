@@ -26,6 +26,8 @@
 	import { loadFeedData } from '$lib/feed-query';
 	import { createContentViewStore } from '$lib/content-views';
 	import { getCachedFeed, setCachedFeed, cachedFeedStart } from '$lib/feed-cache';
+	import { filterContentViews } from '$lib/feed-filter';
+	import { getSettingsContext } from '$lib/settings-context';
 	import { get } from 'svelte/store';
 	import { onDestroy } from 'svelte';
 	import { nameAtInstance } from '$lib/nav-utils';
@@ -37,6 +39,8 @@
 
 	const cvStore = createContentViewStore(),
 		communityContext = getCommunityContext();
+
+	const { postFilterKeywords } = getSettingsContext();
 
 	$: communityContext.updateCommunity(data.communityRes);
 
@@ -108,7 +112,7 @@
 		if (qs === location.search) {
 			loadingContentFailed = feedData.error;
 			endOfFeed = feedData.endOfFeed;
-			cvStore.append(feedData.contentViews);
+			cvStore.append(filterContentViews(feedData.contentViews, $postFilterKeywords));
 			setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
 
 			loadingContent = false;

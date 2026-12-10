@@ -102,6 +102,8 @@ export interface AlexandriteSettings {
 	showModlogWarning: boolean;
 	// same as above, but for communities the user is responsible for
 	showModlogWarningModerated: boolean;
+	// one keyword or /regex/ per line, matching posts are hidden from feeds
+	postFilterKeywords: string;
 }
 
 const probablyMobile = window.innerWidth < 800;
@@ -128,7 +130,8 @@ export const AlexandriteSettingsDefaults: AlexandriteSettings = {
 	postCardLayoutFrostedGlassBackground: true,
 	commentDefaultSort: 'Hot',
 	showModlogWarning: true,
-	showModlogWarningModerated: true
+	showModlogWarningModerated: true,
+	postFilterKeywords: ''
 };
 
 export type AlexandriteSettingsStores = {

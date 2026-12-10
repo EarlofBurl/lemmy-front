@@ -49,7 +49,7 @@ function getObserver(root: Element | null): IntersectionObserver {
 					if (rect.bottom <= rootRect.top || rect.top >= rootRect.bottom) {
 						const postId = Number(el.dataset.postId);
 						observer!.unobserve(el);
-						void markPostRead(postId);
+						void setPostRead(postId, true);
 					}
 				}
 			},
@@ -60,7 +60,8 @@ function getObserver(root: Element | null): IntersectionObserver {
 	return observer;
 }
 
-async function markPostRead(postId: number) {
+// mark a post as read/unread, both from scroll-read and from the UI toggle
+export async function setPostRead(postId: number, read: boolean) {
 	if (pendingRead.has(postId)) {
 		return;
 	}
@@ -70,11 +71,11 @@ async function markPostRead(postId: number) {
 	}
 	pendingRead.add(postId);
 	try {
-		await client.markPostAsRead({ post_ids: [postId], read: true });
-		// update all visible feeds so the post gets dimmed immediately
+		await client.markPostAsRead({ post_ids: [postId], read });
+		// update all visible feeds so the read state is reflected immediately
 		for (const store of stores) {
 			store.updateViews((views) =>
-				views.map((v) => (v.type === 'post' && v.id === postId ? { ...v, view: { ...v.view, read: true } } : v))
+				views.map((v) => (v.type === 'post' && v.id === postId ? { ...v, view: { ...v.view, read } } : v))
 			);
 		}
 	} catch (e) {
