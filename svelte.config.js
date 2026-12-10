@@ -17,7 +17,14 @@ const config = {
 			directives: {
 				'script-src': ['self'],
 				'frame-ancestors': ['none'],
-				'frame-src': ['none']
+				// iframes are only used for video embeds (PostVideo), keep the
+				// allowlist limited to the supported embed platforms
+				'frame-src': [
+					'https://www.youtube-nocookie.com',
+					'https://www.youtube.com',
+					'https://www.redgifs.com',
+					'https://player.vimeo.com'
+				]
 			}
 		}
 	}

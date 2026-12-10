@@ -138,8 +138,8 @@
 			     but only one iframe at a time so lists don't load dozens of
 			     heavy embeds at once -->
 			<button class="video-facade" bind:this={facadeEl} on:click|stopPropagation={activate}>
-				{#if postView.post.thumbnail_url}
-					<img src={postView.post.thumbnail_url} alt="" />
+				{#if facadeImageUrl}
+					<img src={facadeImageUrl} alt="" />
 				{/if}
 				<span class="play"><Icon icon="play" /></span>
 				<span class="play-label">Play video</span>
@@ -149,8 +149,8 @@
 		<!-- the native video file is unplayable (dead link or hotlink
 		     protected) and no iframe player is available -->
 		<a class="video-fallback" href={postView.post.url} target="_blank" rel="noopener noreferrer">
-			{#if postView.post.thumbnail_url}
-				<img src={postView.post.thumbnail_url} alt="" />
+			{#if facadeImageUrl}
+				<img src={facadeImageUrl} alt="" />
 			{/if}
 			<span class="play-label">Video auf der Quellseite öffnen</span>
 		</a>
@@ -186,6 +186,13 @@
 	$: postAssertions = makePostAssertions(postView);
 	$: videoFileUrl = postAssertions.videoFileUrl;
 	$: embedVideoUrl = postAssertions.embedVideoUrl;
+	// facade/fallback preview image: the post thumbnail, or — like phpBB's
+	// media embed does — the youtube thumbnail for link posts without one
+	$: facadeImageUrl =
+		postView.post.thumbnail_url ??
+		(embedVideoUrl?.includes('youtube-nocookie.com/embed/')
+			? `https://i.ytimg.com/vi/${embedVideoUrl.split('/embed/')[1]?.split('?')[0]}/hqdefault.jpg`
+			: undefined);
 	// the iframe mounts when the facade activates (click or ≥60% visible),
 	// so autoplay is always wanted then; muted autoplay is what browsers
 	// allow without user interaction
