@@ -19,7 +19,7 @@
 	<svelte:fragment slot="vote-buttons" let:small let:dir>
 		<!-- TS doesn't realize i'm only passing valid values, it sees dir as type string -->
 		<PostVoteButtons {postView} {voteState} {small} dir={dir === 'row' ? 'row' : 'column'} />
-		{#if postView.read}
+		{#if isRead}
 			<Tooltip>
 				<span slot="tooltip">Read - click to mark as unread</span>
 				<button class="post-read-indicator" class:small on:click={() => setPostRead(postView.post.id, false)}>
@@ -204,7 +204,7 @@
 	import PostVoteButtons from './PostVoteButtons.svelte';
 	import { createEventDispatcher } from 'svelte';
 	import { hasImageExtension, type PostLayoutAPI } from './post-utils';
-	import { setPostRead } from './scroll-read';
+	import { postReadState, setPostRead } from './scroll-read';
 	import PostCommentCount from './PostCommentCount.svelte';
 	import { getCommunityContext } from '$lib/community-context/community-context';
 	import { goto } from '$app/navigation';
@@ -415,6 +415,9 @@
 
 	let overflowMenuOptions: ExtraAction[] = [];
 
+	// read state via the lightweight overlay store, so toggling doesn't rebuild the feed
+	$: isRead = $postReadState.get(postView.post.id) ?? postView.read;
+
 	$: {
 		const options: ExtraAction[] = [],
 			postId = postView.post.id,
@@ -440,9 +443,9 @@
 				icon: 'clone'
 			});
 			options.push({
-				text: postView.read ? 'Mark as unread' : 'Mark as read',
-				icon: postView.read ? 'eye-slash' : 'eye',
-				click: () => setPostRead(postView.post.id, !postView.read)
+				text: isRead ? 'Mark as unread' : 'Mark as read',
+				icon: isRead ? 'eye-slash' : 'eye',
+				click: () => setPostRead(postView.post.id, !isRead)
 			});
 		}
 		if (loggedIn && !isMyPost) {

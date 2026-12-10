@@ -1,5 +1,5 @@
 import { browser } from '$app/environment';
-import { get } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import type { PostView } from 'lemmy-js-client';
 import { profile } from '$lib/profiles/profiles';
 import { getVirtualFeedScrollableElement } from '$lib/virtual-feed';
@@ -18,11 +18,18 @@ interface MarkReadOnScrollParams {
 
 // one observer per scroll container (root), shared by all posts in that feed
 const observers = new Map<Element | null, IntersectionObserver>();
-// all content view stores that should be updated when a post is marked read
-const stores = new Set<ContentViewStore>();
 // in-flight mark-read requests, keyed by post id + direction, to avoid
 // spamming the API with duplicate calls (but still allow toggling back)
 const pendingRead = new Set<string>();
+
+// lightweight read-state overlay (postId -> read), so toggling a post's read
+// state doesn't rebuild the whole feed store (which would re-render every
+// visible post). Components read this instead of postView.read.
+export const postReadState = writable<Map<number, boolean>>(new Map());
+
+export function isPostRead(postId: number, fallback: boolean): boolean {
+	return get(postReadState).get(postId) ?? fallback;
+}
 
 function getObserver(root: Element | null): IntersectionObserver {
 	let observer = observers.get(root);
@@ -74,12 +81,13 @@ export async function setPostRead(postId: number, read: boolean) {
 	pendingRead.add(key);
 	try {
 		await client.markPostAsRead({ post_ids: [postId], read });
-		// update all visible feeds so the read state is reflected immediately
-		for (const store of stores) {
-			store.updateViews((views) =>
-				views.map((v) => (v.type === 'post' && v.id === postId ? { ...v, view: { ...v.view, read } } : v))
-			);
-		}
+		// update only the lightweight read-state overlay, rebuilding the whole
+		// feed store here would re-render every visible post on each mark
+		postReadState.update((m) => {
+			const next = new Map(m);
+			next.set(postId, read);
+			return next;
+		});
 	} catch (e) {
 		console.error('failed to mark post as read', e);
 	} finally {
@@ -94,11 +102,11 @@ export function markReadOnScroll(el: HTMLElement, params: MarkReadOnScrollParams
 
 	const root = getVirtualFeedScrollableElement(el);
 	const observer = getObserver(root);
-	stores.add(params.store);
 
 	const observe = (p: MarkReadOnScrollParams) => {
-		el.dataset.postId = String(p.postView.post.id);
-		if (p.postView.read || pendingRead.has(`${p.postView.post.id}:true`)) {
+		const postId = p.postView.post.id;
+		el.dataset.postId = String(postId);
+		if (isPostRead(postId, p.postView.read) || pendingRead.has(`${postId}:true`)) {
 			observer.unobserve(el);
 			return;
 		}
@@ -114,7 +122,6 @@ export function markReadOnScroll(el: HTMLElement, params: MarkReadOnScrollParams
 		},
 		destroy() {
 			observer.unobserve(el);
-			stores.delete(params.store);
 		}
 	};
 }

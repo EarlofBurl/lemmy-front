@@ -41,6 +41,43 @@
 		aspect-ratio: 16 / 9;
 		border: 0;
 	}
+	.video-facade {
+		position: relative;
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		border: none;
+		cursor: pointer;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: rgba(0, 0, 0, 0.6);
+		color: #fff;
+		padding: 0;
+	}
+	.video-facade img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+		opacity: 0.7;
+	}
+	.video-facade .play {
+		position: relative;
+		font-size: 3rem;
+		background: rgba(0, 0, 0, 0.6);
+		border-radius: 50%;
+		width: 5rem;
+		height: 5rem;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.video-facade .play-label {
+		position: absolute;
+		bottom: 0.75rem;
+		font-weight: 600;
+	}
 </style>
 
 <div class="post-video">
@@ -53,13 +90,24 @@
 			</button>
 		</div>
 	{:else if embedVideoUrl}
-		<iframe
-			src={embedIframeSrc}
-			title={postView.post.name}
-			loading="lazy"
-			allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-			allowfullscreen
-		/>
+		{#if videoActivated}
+			<iframe
+				src={embedIframeSrc}
+				title={postView.post.name}
+				allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+				allowfullscreen
+			/>
+		{:else}
+			<!-- click-to-play facade, so many search results/feed items don't all
+			     load heavy iframes at once -->
+			<button class="video-facade" on:click|stopPropagation={() => (videoActivated = true)}>
+				{#if postView.post.thumbnail_url}
+					<img src={postView.post.thumbnail_url} alt="" />
+				{/if}
+				<span class="play"><Icon icon="play" /></span>
+				<span class="play-label">Play video</span>
+			</button>
+		{/if}
 	{/if}
 </div>
 
@@ -72,6 +120,9 @@
 
 	let videoEl: HTMLVideoElement;
 	let volume = 0;
+	// iframe embeds only load after a click, so lists/searches with many
+	// video posts don't load dozens of heavy iframes at once
+	let videoActivated = false;
 
 	$: videoFileUrl = postView.post.url && hasVideoExtension(postView.post.url) ? postView.post.url : undefined;
 	$: embedVideoUrl = postView.post.embed_video_url || undefined;
