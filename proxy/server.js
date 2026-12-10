@@ -113,7 +113,12 @@ const server = http.createServer((req, res) => {
 			headers: { ...req.headers, host: backend.host }
 		},
 		(proxyRes) => {
-			res.writeHead(proxyRes.statusCode, proxyRes.headers);
+			const headers = { ...proxyRes.headers };
+			// always serve fresh HTML so app updates are picked up immediately
+			if ((headers['content-type'] || '').includes('text/html')) {
+				headers['cache-control'] = 'no-store';
+			}
+			res.writeHead(proxyRes.statusCode, headers);
 			proxyRes.pipe(res);
 		}
 	);

@@ -44,11 +44,12 @@
 	import Image from '$lib/Image.svelte';
 	import PostEmbed from './PostEmbed.svelte';
 	import PostVideo from './PostVideo.svelte';
-	import { hasImageExtension, hasVideoExtension } from './post-utils';
+	import { hasImageExtension, makePostAssertions } from './post-utils';
 
 	export let postView: PostView;
 
+	$: postAssertions = makePostAssertions(postView);
 	$: probablyImage = hasImageExtension(postView.post.url || '');
-	$: hasVideo = hasVideoExtension(postView.post.url || '') || !!postView.post.embed_video_url;
+	$: hasVideo = postAssertions.has.video;
 	$: hasBody = !!postView.post.body;
 </script>
