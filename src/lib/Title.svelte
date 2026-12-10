@@ -6,10 +6,11 @@
 	import { writable } from 'svelte/store';
 	import { getAppContext } from './app-context';
 	import { profile } from '$lib/profiles/profiles';
+	import { config } from '$lib/config';
 
 	export let title = '';
 
-	const appName = 'Alexandrite';
+	const appName = config.siteName || 'Alexandrite';
 	// this is used sometimes where we don't have an app context, need a fallback
 	const { unreadCount, unreadReportCount } = getAppContext() || { loggedIn: false, unreadCount: writable(0) };
 

@@ -6,7 +6,7 @@
 
 <Toasts />
 
-<Header slim={false} appName="Alexandrite" href="/">
+<Header slim={false} appName={config.siteName || 'Alexandrite'} href="/">
 	<Logo slot="logo" size="large" />
 </Header>
 
@@ -15,4 +15,5 @@
 <script lang="ts">
 	import Logo from '$lib/Logo.svelte';
 	import { Header, Toasts } from 'sheodox-ui';
+	import { config } from '$lib/config';
 </script>

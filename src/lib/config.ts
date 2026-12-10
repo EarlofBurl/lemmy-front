@@ -4,6 +4,8 @@ const boolDefaultTrue = (envVal?: string) => (envVal || 'true') === 'true';
 
 export const config = {
 	defaultInstance: env.ALEXANDRITE_DEFAULT_INSTANCE || 'lemmy.world',
+	// overrides the displayed site/app name (falls back to the instance's name)
+	siteName: env.ALEXANDRITE_SITE_NAME?.trim() || '',
 	showWelcomeLemmyHelp: boolDefaultTrue(env.ALEXANDRITE_WELCOME_LEMMY_HELP),
 	showWelcomeInstanceHelp: boolDefaultTrue(env.ALEXANDRITE_WELCOME_INSTANCE_HELP),
 	showWelcomeAccountCreateButton: boolDefaultTrue(env.ALEXANDRITE_WELCOME_ACCOUNT_CREATE_BUTTON),

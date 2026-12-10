@@ -14,7 +14,7 @@
 </style>
 
 <Header
-	appName={$siteMeta.site_view.site.name}
+	appName={config.siteName || $siteMeta.site_view.site.name}
 	href="/{$instance}"
 	on:titleclick={onHeaderTitleClick}
 	showMenuTrigger={true}
@@ -81,7 +81,7 @@
 	<Sidebar bind:menuOpen={$navSidebarOpen} docked={$navSidebarDocked}>
 		<div slot="header" class="f-row align-items-center">
 			<InstanceLogo />
-			<h1 class="ml-2 sx-font-size-4">{$siteMeta.site_view.site.name}</h1>
+			<h1 class="ml-2 sx-font-size-4">{config.siteName || $siteMeta.site_view.site.name}</h1>
 		</div>
 
 		<AppSidebar subscriptions={$siteMeta.my_user?.follows ?? []} />
@@ -116,6 +116,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import AppSidebar from './AppSidebar.svelte';
 	import { getCtrlBasedHotkeys, setAppContext } from '$lib/app-context';
+	import { config } from '$lib/config';
 	import LogButton from '$lib/LogButton.svelte';
 	import Spinner from '$lib/Spinner.svelte';
 	import IconLink from '$lib/IconLink.svelte';

@@ -6,9 +6,9 @@ import { getVirtualFeedScrollableElement } from '$lib/virtual-feed';
 import type { ContentViewStore } from '$lib/content-views';
 
 /*
- * Scroll-read: marks a post as read once it has been scrolled far enough
- * into the viewport (>= 50% visible, or its top edge scrolled past the top
- * of the feed), like Reddit. Read posts stay visible, they are only dimmed.
+ * Scroll-read: marks a post as read once it has fully left the scroll
+ * viewport (i.e. it disappeared while scrolling), like Reddit. Read posts
+ * stay visible, they are only dimmed.
  */
 
 interface MarkReadOnScrollParams {
@@ -28,22 +28,32 @@ function getObserver(root: Element | null): IntersectionObserver {
 	if (!observer) {
 		observer = new IntersectionObserver(
 			(entries) => {
+				const rootRect = root ? (root as HTMLElement).getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
 				for (const entry of entries) {
-					if (!entry.isIntersecting) {
-						continue;
-					}
-					const scrolledFarEnough = entry.intersectionRatio >= 0.5 || entry.boundingClientRect.top <= 0;
-					if (!scrolledFarEnough) {
-						continue;
-					}
 					const el = entry.target as HTMLElement;
-					const postId = Number(el.dataset.postId);
-					observer!.unobserve(el);
-					void markPostRead(postId);
+					if (entry.isIntersecting) {
+						// remember that this post is currently on screen
+						el.dataset.readVisible = '1';
+						continue;
+					}
+					const wasVisible = el.dataset.readVisible === '1';
+					delete el.dataset.readVisible;
+					// only mark as read once the post has fully left the scroll
+					// viewport, and only if it was actually visible before, so
+					// posts below the viewport or detached by the virtual feed
+					// are never marked
+					if (!wasVisible || !el.isConnected) {
+						continue;
+					}
+					const rect = entry.boundingClientRect;
+					if (rect.bottom <= rootRect.top || rect.top >= rootRect.bottom) {
+						const postId = Number(el.dataset.postId);
+						observer!.unobserve(el);
+						void markPostRead(postId);
+					}
 				}
 			},
-			// fire when a post enters the viewport and when half of it is visible
-			{ root, threshold: [0, 0.5] }
+			{ root, threshold: 0 }
 		);
 		observers.set(root, observer);
 	}

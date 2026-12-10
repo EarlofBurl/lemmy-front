@@ -82,6 +82,7 @@
 {/if}
 
 <script lang="ts">
+	import { config } from '$lib/config';
 	import Markdown from '$lib/Markdown.svelte';
 	import { Alert, Icon, ExternalLink, Stack, Fieldset, TextInput, Checkbox, createAutoExpireToast } from 'sheodox-ui';
 	import Title from '$lib/Title.svelte';
@@ -97,7 +98,7 @@
 
 	$: applicationQuestion = data.siteMeta.site_view.local_site.application_question;
 	$: registrationMode = data.siteMeta.site_view.local_site.registration_mode;
-	$: siteName = data.siteMeta.site_view.site.name;
+	$: siteName = config.siteName || data.siteMeta.site_view.site.name;
 	$: requireEmailVerification = data.siteMeta.site_view.local_site.require_email_verification;
 	$: requireCaptcha = data.siteMeta.site_view.local_site.captcha_enabled;
 	$: privateInstance = data.siteMeta.site_view.local_site.private_instance;
