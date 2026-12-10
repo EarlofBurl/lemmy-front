@@ -42,13 +42,17 @@
 
 <script lang="ts">
 	import { fly } from 'svelte/transition';
-	import { createEventDispatcher, onMount, onDestroy } from 'svelte';
+	import { createEventDispatcher, onMount, onDestroy, setContext } from 'svelte';
 	import { Portal } from 'sheodox-ui';
 	import PostPage from './PostPage.svelte';
 	import type { PostView } from 'lemmy-js-client';
 	const dispatch = createEventDispatcher<{ close: void }>();
 
 	export let postView: PostView;
+
+	// PostVideo uses this to exempt the overlay's own video from the
+	// "pause feed videos while the overlay is open" behavior
+	setContext('inPostOverlay', true);
 
 	function close() {
 		dispatch('close');

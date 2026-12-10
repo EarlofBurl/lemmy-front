@@ -112,6 +112,7 @@
 	import PostFeed from '$lib/feeds/posts/PostFeed.svelte';
 	import InstanceSidebar from '$lib/instance/InstanceSidebar.svelte';
 	import OverlayPost from '$lib/OverlayPost.svelte';
+	import { postOverlayOpen } from '$lib/feeds/posts/post-overlay';
 	import type { CommunityModeratorView, CommunityView, PersonView } from 'lemmy-js-client';
 	import CommunitySidebar from '$lib/CommunitySidebar.svelte';
 	import CommunityHeader from './CommunityHeader.svelte';
@@ -217,6 +218,7 @@
 			return;
 		}
 		feedAdjacentPostViewId = postId;
+		postOverlayOpen.set(true);
 	}
 
 	async function onOverlay(e: CustomEvent<number>) {
@@ -225,6 +227,7 @@
 
 	function closeOverlay() {
 		feedAdjacentPostViewId = null;
+		postOverlayOpen.set(false);
 		feedColumnEl.focus();
 	}
 

@@ -163,16 +163,25 @@
 </script>
 
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, getContext } from 'svelte';
 	import { browser } from '$app/environment';
 	import type { PostView } from 'lemmy-js-client';
 	import { Icon } from 'sheodox-ui';
 	import { makePostAssertions } from './post-utils';
+	import { postOverlayOpen } from './post-overlay';
 
 	export let postView: PostView;
 
+	// the overlay's own video keeps playing while it is open; feed videos
+	// stop so they don't keep playing behind the overlay
+	const inPostOverlay = getContext('inPostOverlay') === true;
+
 	let rootEl: HTMLElement;
 	let videoEl: HTMLVideoElement;
+	// every video starts playing when it is scrolled into view and stops
+	// when it leaves the viewport: native videos are paused/resumed, iframe
+	// players mount/unmount
+	let visibilityObserver: IntersectionObserver | undefined;
 	let volume = 0;
 	// a native video file that failed to load (dead link, hotlink
 	// protection) falls back to an external link
@@ -220,11 +229,23 @@
 		videoActivated = false;
 	}
 
+	// feed videos stop while the post overlay is open and resume based on
+	// their visibility once it closes (the overlay's own video is exempt)
+	$: if (!inPostOverlay && browser) {
+		if ($postOverlayOpen) {
+			videoEl?.pause();
+			deactivate();
+		} else if (visibilityObserver && rootEl) {
+			// re-observe to get a fresh IntersectionObserver callback with the
+			// current visibility, resuming videos that are on screen
+			visibilityObserver.unobserve(rootEl);
+			visibilityObserver.observe(rootEl);
+		}
+	}
+
 	// every video starts playing when it is scrolled into view and stops
 	// when it leaves the viewport: native videos are paused/resumed, iframe
 	// players mount/unmount
-	let visibilityObserver: IntersectionObserver | undefined;
-
 	onMount(() => {
 		if (!browser || typeof IntersectionObserver === 'undefined' || !rootEl) {
 			return;
