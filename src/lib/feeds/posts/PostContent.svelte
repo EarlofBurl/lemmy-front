@@ -3,6 +3,20 @@
 		width: 60rem;
 		max-width: 100%;
 	}
+	/* cap the post image like in the feed card, click opens the lightbox */
+	.post-image-wrap {
+		display: flex;
+		justify-content: center;
+		background: rgba(0, 0, 0, 0.25);
+	}
+	.post-image-wrap :global(img) {
+		width: auto;
+		max-width: 100%;
+		max-height: 30rem;
+		margin: 0 auto;
+		object-fit: contain;
+		cursor: zoom-in;
+	}
 </style>
 
 <div class="embed-content f-column gap-2">
@@ -10,12 +24,17 @@
 	{#if hasBody}
 		<PostBody {postView} />
 	{/if}
+	{#if hasVideo}
+		<PostVideo {postView} />
+	{/if}
 	{#if probablyImage && postView.post.url}
 		<!-- not passing nsfw, it's handled by not showing the post contents
 		by default when necessary, or the user has to click twice to see.
 		also don't lazy load, as if it's expanded in the feed it has repercussions
 		in the feed height, so images can't be lazy -->
-		<Image src={postView.post.url} lazy={false} />
+		<div class="post-image-wrap">
+			<Image src={postView.post.url} lazy={false} lightbox />
+		</div>
 	{/if}
 </div>
 
@@ -24,10 +43,12 @@
 	import PostBody from './previews/PostBody.svelte';
 	import Image from '$lib/Image.svelte';
 	import PostEmbed from './PostEmbed.svelte';
-	import { hasImageExtension } from './post-utils';
+	import PostVideo from './PostVideo.svelte';
+	import { hasImageExtension, hasVideoExtension } from './post-utils';
 
 	export let postView: PostView;
 
 	$: probablyImage = hasImageExtension(postView.post.url || '');
+	$: hasVideo = hasVideoExtension(postView.post.url || '') || !!postView.post.embed_video_url;
 	$: hasBody = !!postView.post.body;
 </script>

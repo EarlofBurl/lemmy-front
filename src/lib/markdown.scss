@@ -6,7 +6,9 @@
 		cursor: zoom-out;
 	}
 	img:not(.show-full) {
-		max-height: 40rem;
+		max-height: 30rem;
+		width: auto;
+		object-fit: contain;
 		cursor: zoom-in;
 	}
 
