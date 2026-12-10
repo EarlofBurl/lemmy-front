@@ -158,9 +158,7 @@
 </div>
 
 <script lang="ts" context="module">
-	// visibility thresholds at which the observer re-evaluates playback
-	const VISIBLE_PLAY = 0.25;
-	const VISIBLE_ACTIVATE = 0.5;
+	import { FULLY_VISIBLE } from './video-coordinator';
 </script>
 
 <script lang="ts">
@@ -170,6 +168,7 @@
 	import { Icon } from 'sheodox-ui';
 	import { makePostAssertions } from './post-utils';
 	import { postOverlayOpen } from './post-overlay';
+	import { coordinateVideos, registerVideo, unregisterVideo, type VideoParticipant } from './video-coordinator';
 
 	export let postView: PostView;
 
@@ -193,6 +192,11 @@
 	// whether the last pause was ours (scroll-out or overlay), so playback
 	// can resume at the same position when the video becomes visible again
 	let pausedByScroll = false;
+	// last intersection ratio with the viewport, updated by the observer
+	let lastRatio = 0;
+	// feed videos are suppressed while the post overlay is open (the
+	// overlay's own video plays)
+	let overlaySuppressed = false;
 
 	$: postAssertions = makePostAssertions(postView);
 	$: videoFileUrl = postAssertions.videoFileUrl;
@@ -266,6 +270,7 @@
 	// feed videos stop while the post overlay is open and resume based on
 	// their visibility once it closes (the overlay's own video is exempt)
 	$: if (!inPostOverlay && browser) {
+		overlaySuppressed = $postOverlayOpen;
 		if ($postOverlayOpen) {
 			videoEl?.pause();
 			if (videoActivated) {
@@ -279,9 +284,42 @@
 		}
 	}
 
-	// every video starts playing when it is scrolled into view and stops
-	// when it leaves the viewport: native videos are paused/resumed, iframe
-	// players mount/unmount
+	// exactly one video plays at a time, coordinated globally (video-
+	// coordinator): a video starts when it is fully visible and the
+	// previously playing one has been scrolled (partially) out; both
+	// keep their playback position
+	const participant: VideoParticipant = {
+		getRatio: () => lastRatio,
+		isPlayable: () => !overlaySuppressed && !videoFailed && !!(videoFileUrl || embedVideoUrl),
+		centerDistance: () => {
+			if (!rootEl || !browser) {
+				return Number.MAX_SAFE_INTEGER;
+			}
+			const rect = rootEl.getBoundingClientRect();
+			return Math.abs(rect.top + rect.height / 2 - window.innerHeight / 2);
+		},
+		play: () => {
+			if (videoFileUrl) {
+				if (videoEl?.paused) {
+					videoEl.play().catch(() => {});
+				}
+			} else if (embedVideoUrl) {
+				if (!videoActivated) {
+					activate();
+				} else {
+					resumeEmbedIfPaused();
+				}
+			}
+		},
+		pause: () => {
+			if (videoFileUrl) {
+				videoEl?.pause();
+			} else if (videoActivated) {
+				pauseEmbed();
+			}
+		}
+	};
+
 	onMount(() => {
 		if (!browser || typeof IntersectionObserver === 'undefined' || !rootEl) {
 			return;
@@ -289,32 +327,32 @@
 		visibilityObserver = new IntersectionObserver(
 			(entries) => {
 				for (const entry of entries) {
-					if (videoFileUrl) {
-						if (entry.intersectionRatio >= VISIBLE_PLAY) {
-							videoEl?.play().catch(() => {});
-						} else if (entry.intersectionRatio === 0) {
+					lastRatio = entry.intersectionRatio;
+					if (entry.intersectionRatio === 0) {
+						// fully out of view: stop; native videos and youtube
+						// embeds keep their position, other embeds unmount
+						if (videoFileUrl) {
 							videoEl?.pause();
-						}
-					} else if (embedVideoUrl) {
-						if (entry.intersectionRatio >= VISIBLE_ACTIVATE) {
-							if (videoActivated) {
-								resumeEmbedIfPaused();
-							} else {
-								activate();
-							}
-						} else if (entry.intersectionRatio === 0 && videoActivated) {
+						} else if (videoActivated) {
 							pauseEmbed();
 						}
+					} else {
+						// let the coordinator decide who plays (this video
+						// only starts once it is fully visible, pausing the
+						// previously playing one if needed)
+						coordinateVideos();
 					}
 				}
 			},
-			{ threshold: [0, VISIBLE_PLAY, VISIBLE_ACTIVATE] }
+			{ threshold: [0, FULLY_VISIBLE] }
 		);
 		visibilityObserver.observe(rootEl);
+		registerVideo(participant);
 	});
 
 	onDestroy(() => {
 		visibilityObserver?.disconnect();
+		unregisterVideo(participant);
 	});
 
 	function onVolumeChange(e: Event) {
