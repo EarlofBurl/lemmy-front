@@ -28,9 +28,8 @@
 	{#if hasBody}
 		<PostBody {postView} />
 	{/if}
-	{#if hasVideo}
-		<PostVideo {postView} />
-	{/if}
+	<!-- no PostVideo here: the preview layout above (card/list) already
+	     renders the video, rendering it again would show it twice -->
 	{#if probablyImage && postView.post.url}
 		<!-- not passing nsfw, it's handled by not showing the post contents
 		by default when necessary, or the user has to click twice to see.
@@ -47,7 +46,6 @@
 	import PostBody from './previews/PostBody.svelte';
 	import Image from '$lib/Image.svelte';
 	import PostEmbed from './PostEmbed.svelte';
-	import PostVideo from './PostVideo.svelte';
 	import { hasImageExtension, makePostAssertions } from './post-utils';
 
 	export let postView: PostView;
