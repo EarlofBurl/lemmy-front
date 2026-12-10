@@ -49,6 +49,36 @@ export function hasVideoExtension(url?: string) {
 	}
 }
 
+// derive an iframe-embeddable video url from well-known video platforms,
+// used when the link metadata didn't include embed_video_url
+export function getPlatformEmbedVideoUrl(url?: string): string | undefined {
+	if (!isValidUrl(url)) {
+		return undefined;
+	}
+	try {
+		const u = new URL(url);
+		const host = u.hostname.replace(/^www\.|^m\./, '');
+
+		if (host === 'youtu.be') {
+			const id = u.pathname.slice(1).split('/')[0];
+			return id ? `https://www.youtube-nocookie.com/embed/${id}` : undefined;
+		}
+		if (host.endsWith('youtube.com')) {
+			const id =
+				u.searchParams.get('v') ??
+				(u.pathname.startsWith('/shorts/') || u.pathname.startsWith('/embed/') ? u.pathname.split('/')[2] : null);
+			return id ? `https://www.youtube-nocookie.com/embed/${id}` : undefined;
+		}
+		if (host === 'vimeo.com') {
+			const id = u.pathname.slice(1).split('/')[0];
+			return /^\d+$/.test(id ?? '') ? `https://player.vimeo.com/video/${id}` : undefined;
+		}
+	} catch (e) {
+		return undefined;
+	}
+	return undefined;
+}
+
 export interface PostAssertions {
 	imageSrc?: string;
 	// direct video file url (.mp4/.webm) if the post links one
@@ -77,7 +107,8 @@ export function makePostAssertions(pv: PostView, myUserId?: number): PostAsserti
 	}
 
 	const videoFileUrl = hasVideoExtension(pv.post.url) ? pv.post.url : undefined;
-	const embedVideoUrl = pv.post.embed_video_url || undefined;
+	// link metadata often lacks embed_video_url for youtube etc., derive it
+	const embedVideoUrl = pv.post.embed_video_url || getPlatformEmbedVideoUrl(pv.post.url) || undefined;
 
 	const hasParts = {
 		image: !!imageSrc,

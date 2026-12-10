@@ -30,6 +30,9 @@
 			</Stack>
 			<Stack dir="c" gap={2} cl="f-1">
 				<PostTitle {postView} on:overlay modeList={mode === 'list'} {supportsOverlay} />
+				{#if postAssertions.has.video}
+					<PostVideo {postView} />
+				{/if}
 				{#if postAssertions.is.externalLink}
 					<div class="responsive-text">
 						<slot name="post-link" />
@@ -75,6 +78,7 @@
 	import { getAppContext } from '$lib/app-context';
 	import { makePostAssertions } from '../post-utils';
 	import ListContentPreviews from './ListContentPreviews.svelte';
+	import PostVideo from '../PostVideo.svelte';
 
 	const dispatch = createEventDispatcher<{
 		overlay: number;
