@@ -35,7 +35,7 @@ Alexandrite is a beautiful desktop-first alternative frontend for Lemmy, a socia
 ### Self-hosting extras
 
 - **Auth gate (login page in front of the app)**: a tiny, dependency-free reverse-auth proxy in [`proxy/`](proxy/) with a login page styled like Alexandrite, so bots and scrapers never reach the app or the Lemmy backend through your site — see [deployment](#deployment).
-- **Custom site name & favicon** via environment variables, so the deployment shows up under your own name.
+- **Own branding**: the fork ships its own logo and favicon (a gradient badge with an upvote), replacing the upstream branding; the site name is configurable via `ALEXANDRITE_SITE_NAME`.
 
 ## License / license compliance
 
