@@ -48,7 +48,10 @@ export const loadFeedData = async (filters: FeedDataQuery): Promise<ApiFeedLoad>
 			type: selectedType
 		},
 		typePosts = selectedType === 'Posts',
-		typeSaved = selectedType === 'Saved';
+		typeSaved = selectedType === 'Saved',
+		// read posts are only hidden in the personal home feed, never in
+		// community or user profile feeds
+		showRead = filters.communityName || filters.username ? true : settings.show_read_posts;
 
 	// can't filter posts by username, have to get them from a different api,
 	// but when filtering saved posts we just want to use the normal post query
@@ -75,7 +78,8 @@ export const loadFeedData = async (filters: FeedDataQuery): Promise<ApiFeedLoad>
 				page,
 				community_name: filters.communityName ?? undefined,
 				sort: postQuery.sort,
-				type_: postQuery.listing
+				type_: postQuery.listing,
+				show_read: showRead
 			})
 			.then(({ posts }) => posts);
 

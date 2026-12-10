@@ -1,3 +1,10 @@
+<style>
+	/* posts already read (e.g. via scroll-read) are dimmed, but never hidden */
+	.post-scroll-read.post-read {
+		opacity: 0.6;
+	}
+</style>
+
 <div class="post-feed f-1">
 	<Stack dir="column" gap={1}>
 		<div class="toolbar f-row justify-content-between align-items-center gap-4 p-4 f-wrap">
@@ -50,14 +57,20 @@
 						{@const contentView = $cvStore[index]}
 						{@const lastOfList = index + 1 === $cvStore.length}
 						{#if contentView.type === 'post'}
-							<PostLayout
-								postView={contentView.view}
-								on:overlay
-								on:expand-content={onPostExpandContent}
-								expandPostContent={postsWithInlineExpandedContent.has(contentView.view.post.id)}
-								{lastOfList}
-								bind:api={postLayoutAPIs[index]}
-							/>
+							<div
+								class="post-scroll-read"
+								class:post-read={contentView.view.read}
+								use:markReadOnScroll={{ postView: contentView.view, store: cvStore }}
+							>
+								<PostLayout
+									postView={contentView.view}
+									on:overlay
+									on:expand-content={onPostExpandContent}
+									expandPostContent={postsWithInlineExpandedContent.has(contentView.view.post.id)}
+									{lastOfList}
+									bind:api={postLayoutAPIs[index]}
+								/>
+							</div>
 						{:else if contentView.type === 'comment'}
 							<CommentLayout {lastOfList}>
 								<Comment {contentView} showPost postOP="" postLocked={contentView.view.post.locked} />
@@ -94,6 +107,7 @@
 	import type { VirtualFeedAPI } from '$lib/virtual-feed';
 	import type { PostLayoutAPI } from './post-utils';
 	import { getAppContext } from '$lib/app-context';
+	import { markReadOnScroll } from './scroll-read';
 
 	export let isMyFeed = false;
 	export let feedType: FeedType;

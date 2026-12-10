@@ -20,6 +20,7 @@ export const migrate = {
 					settings: {
 						show_avatars: true,
 						show_scores: true,
+						show_read_posts: true,
 						default_sort_type: 'Active',
 						default_listing_type: 'Local'
 					}

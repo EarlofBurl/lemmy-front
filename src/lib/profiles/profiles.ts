@@ -27,6 +27,7 @@ export interface Profile {
 		default_sort_type: SortType;
 		show_avatars: boolean;
 		show_scores: boolean;
+		show_read_posts: boolean;
 	};
 }
 
@@ -74,6 +75,7 @@ export function getFallbackProfile(): Profile {
 		settings: {
 			show_scores: true,
 			show_avatars: true,
+			show_read_posts: true,
 			default_listing_type: 'Local' as const,
 			default_sort_type: 'Hot' as const
 		}
@@ -162,6 +164,7 @@ function getSettingsFromLocalUser(user?: Partial<LocalUser>) {
 	return {
 		show_avatars: user?.show_avatars ?? true,
 		show_scores: user?.show_scores ?? true,
+		show_read_posts: user?.show_read_posts ?? true,
 		default_sort_type: user?.default_sort_type ?? 'Hot',
 		default_listing_type: user?.default_listing_type ?? 'All'
 	};

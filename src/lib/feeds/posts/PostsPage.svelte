@@ -104,7 +104,10 @@
 
 <script lang="ts">
 	import { afterNavigate, goto } from '$app/navigation';
+	import { page } from '$app/stores';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { derived } from 'svelte/store';
+	import { getSavedFeedScroll, saveFeedScroll } from '$lib/feed-cache';
 	import { Stack, focus } from 'sheodox-ui';
 	import PostFeed from '$lib/feeds/posts/PostFeed.svelte';
 	import InstanceSidebar from '$lib/instance/InstanceSidebar.svelte';
@@ -237,6 +240,58 @@
 	afterNavigate(() => {
 		if (feedAdjacentPostViewId !== null) {
 			closeOverlay();
+		}
+	});
+
+	// timeline persistence: save the feed's scroll position per URL and restore
+	// it when coming back to this feed, so the user lands where they left off
+	let scrollRestored = false;
+	let scrollSaveTimeout: ReturnType<typeof setTimeout> | undefined;
+
+	function restoreFeedScroll() {
+		if (scrollRestored || !feedColumnEl) {
+			return;
+		}
+		scrollRestored = true;
+		const saved = getSavedFeedScroll($page.url);
+		if (saved !== null && saved > 0) {
+			feedColumnEl.scrollTop = saved;
+			// re-apply shortly after, once the virtual feed measured real item heights
+			setTimeout(() => {
+				if (feedColumnEl) {
+					feedColumnEl.scrollTop = saved;
+				}
+			}, 500);
+		}
+	}
+
+	// restore once feed content is rendered (cached feeds render immediately)
+	$: if (!scrollRestored && feedColumnEl && $cvStore.length > 0) {
+		tick().then(restoreFeedScroll);
+	}
+
+	function onFeedScroll() {
+		if (!feedColumnEl) {
+			return;
+		}
+		clearTimeout(scrollSaveTimeout);
+		scrollSaveTimeout = setTimeout(() => {
+			if (feedColumnEl) {
+				saveFeedScroll($page.url, feedColumnEl.scrollTop);
+			}
+		}, 200);
+	}
+
+	onMount(() => {
+		feedColumnEl?.addEventListener('scroll', onFeedScroll, { passive: true });
+		restoreFeedScroll();
+	});
+
+	onDestroy(() => {
+		feedColumnEl?.removeEventListener('scroll', onFeedScroll);
+		clearTimeout(scrollSaveTimeout);
+		if (feedColumnEl) {
+			saveFeedScroll($page.url, feedColumnEl.scrollTop);
 		}
 	});
 </script>

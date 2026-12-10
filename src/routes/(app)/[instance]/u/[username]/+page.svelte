@@ -167,6 +167,9 @@
 	import type { PageData } from './$types';
 	import { createContentViewStore } from '$lib/content-views';
 	import type { ContentViewComment, ContentViewPost, ContentView } from '$lib/content-views';
+	import { getCachedFeed, setCachedFeed, cachedFeedStart } from '$lib/feed-cache';
+	import { get } from 'svelte/store';
+	import { onDestroy } from 'svelte';
 	import ModlogLink from '$lib/ModlogLink.svelte';
 	import { getSettingsContext } from '$lib/settings-context';
 	import { profile } from '$lib/profiles/profiles';
@@ -228,6 +231,18 @@
 	});
 
 	function refresh(data: PageData) {
+		const cached = getCachedFeed(data.pageBaseUrl);
+		if (cached) {
+			// restore the previous feed state (timeline persistence) instead of
+			// reloading from scratch, paging continues after the cached items
+			cvStore.set(cached.items);
+			endOfFeed = cached.endOfFeed;
+			loadingContent = false;
+			loadingContentFailed = false;
+			const { startPage, loadedIds } = cachedFeedStart(cached.items);
+			loader = initFeed(data, startPage, loadedIds);
+			return;
+		}
 		loader = initFeed(data);
 		// load the first page of data
 		cvStore.clear();
@@ -237,10 +252,12 @@
 		more(data.query.type);
 	}
 
-	function initFeed(data: PageData) {
+	function initFeed(data: PageData, startPage = 1, loadedIds?: Set<number>) {
 		return userFeedLoader({
 			sort: data.query.sort,
 			type: data.query.type,
+			startPage,
+			loadedIds,
 			queryFn: async (page: number) => {
 				return await loadFeedData({
 					page,
@@ -281,8 +298,13 @@
 			loadingContentFailed = more.error;
 			cvStore.append(filterContentType(more.contentViews, cvType));
 			endOfFeed = more.endOfFeed;
+			setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
 
 			loadingContent = false;
 		}
 	}
+
+	onDestroy(() => {
+		setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
+	});
 </script>

@@ -33,9 +33,10 @@ export const getContentViews = (postViews: PostView[], commentViews: CommentView
 
 export async function* feedLoader<T>(
 	queryFn: (pageNum: number) => Promise<T>,
-	countResultsFn: (res: T) => number
+	countResultsFn: (res: T) => number,
+	startPage = 1
 ): AsyncIterator<MorePage<T>, MorePage<T>> {
-	let pageNum = 1,
+	let pageNum = startPage,
 		endOfFeed = false;
 
 	while (!endOfFeed) {
@@ -77,6 +78,9 @@ export async function* feedLoader<T>(
 interface PostCommentFeedLoaderOpts {
 	type: string;
 	queryFn: (pageNumber: number) => Promise<ApiFeedLoad>;
+	// used when restoring a cached feed, so paging continues after the cached items
+	startPage?: number;
+	loadedIds?: Set<number>;
 }
 interface PostCommentFeed {
 	contentViews: ContentView[];
@@ -86,10 +90,10 @@ interface PostCommentFeed {
 export async function* postCommentFeedLoader(opts: PostCommentFeedLoaderOpts): AsyncGenerator<PostCommentFeed> {
 	// filter out already loaded items so subsequent pages don't show duplicates of pages changed
 	// since the last page load
-	const loadedIds = new Set<number>();
+	const loadedIds = opts.loadedIds ?? new Set<number>();
 
-	const postLoader = feedLoader<ApiFeedLoad>(opts.queryFn, (res) => res.postViews.length),
-		commentLoader = feedLoader<ApiFeedLoad>(opts.queryFn, (res) => res.commentViews.length);
+	const postLoader = feedLoader<ApiFeedLoad>(opts.queryFn, (res) => res.postViews.length, opts.startPage),
+		commentLoader = feedLoader<ApiFeedLoad>(opts.queryFn, (res) => res.commentViews.length, opts.startPage);
 
 	let endOfFeed = false;
 
@@ -137,11 +141,15 @@ interface UserFeed {
 export async function* userFeedLoader(opts: PostCommentFeedLoaderOpts & { sort: string }): AsyncGenerator<UserFeed> {
 	// filter out already loaded items so subsequent pages don't show duplicates of pages changed
 	// since the last page load
-	const loadedIds = new Set<number>();
+	const loadedIds = opts.loadedIds ?? new Set<number>();
 
-	const userDataLoader = feedLoader<ApiFeedLoad>(opts.queryFn, (res: ApiFeedLoad) => {
-		return res.postViews.length + res.commentViews.length;
-	});
+	const userDataLoader = feedLoader<ApiFeedLoad>(
+		opts.queryFn,
+		(res: ApiFeedLoad) => {
+			return res.postViews.length + res.commentViews.length;
+		},
+		opts.startPage
+	);
 
 	let endOfFeed = false;
 

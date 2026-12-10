@@ -25,6 +25,9 @@
 	import Title from '$lib/Title.svelte';
 	import { loadFeedData } from '$lib/feed-query';
 	import { createContentViewStore } from '$lib/content-views';
+	import { getCachedFeed, setCachedFeed, cachedFeedStart } from '$lib/feed-cache';
+	import { get } from 'svelte/store';
+	import { onDestroy } from 'svelte';
 	import { nameAtInstance } from '$lib/nav-utils';
 	import { getCommunityContext } from '$lib/community-context/community-context';
 
@@ -47,19 +50,33 @@
 	}
 
 	function refresh(d: PageData) {
+		const cached = getCachedFeed(d.pageBaseUrl);
+		if (cached) {
+			// restore the previous feed state (timeline persistence) instead of
+			// reloading from scratch, paging continues after the cached items
+			cvStore.set(cached.items);
+			endOfFeed = cached.endOfFeed;
+			loadingContent = false;
+			loadingContentFailed = false;
+			const { startPage, loadedIds } = cachedFeedStart(cached.items);
+			loader = initFeed(d, startPage, loadedIds);
+			return;
+		}
 		loader = initFeed(d);
 		cvStore.clear();
 		// load the first page of data
 		more();
 	}
 
-	function initFeed(data: PageData) {
+	function initFeed(data: PageData, startPage = 1, loadedIds?: Set<number>) {
 		if (communityView.blocked) {
 			endOfFeed = true;
 			return;
 		}
 		const newLoader = postCommentFeedLoader({
 			type: data.query.type,
+			startPage,
+			loadedIds,
 			queryFn: async (page: number) => {
 				return await loadFeedData({
 					page,
@@ -90,8 +107,13 @@
 			loadingContentFailed = feedData.error;
 			endOfFeed = feedData.endOfFeed;
 			cvStore.append(feedData.contentViews);
+			setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
 
 			loadingContent = false;
 		}
 	}
+
+	onDestroy(() => {
+		setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
+	});
 </script>
