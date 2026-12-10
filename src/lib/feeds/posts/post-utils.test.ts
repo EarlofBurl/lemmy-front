@@ -36,6 +36,27 @@ describe('hasVideoExtension', () => {
 	});
 });
 
+describe('gif handling', () => {
+	it('treats .gif urls as images so they autoplay inline', async () => {
+		const { hasImageExtension } = await import('./post-utils');
+		expect(hasImageExtension('https://lemmy.world/pictrs/image/61dabcff.gif')).toBe(true);
+		expect(hasImageExtension('https://example.com/anim.GIF')).toBe(true);
+		expect(hasImageExtension('https://example.com/page.html')).toBe(false);
+	});
+});
+
+describe('mp4 in embed_video_url', () => {
+	it('is played as a native video file, not in an iframe', () => {
+		const a = makePostAssertions({
+			post: { url: 'https://www.redgifs.com/watch/xyz', embed_video_url: 'https://thumbs.redgifs.com/xyz.mp4' },
+			creator: { id: 1 }
+		} as unknown as PostView);
+		expect(a.videoFileUrl).toBe('https://thumbs.redgifs.com/xyz.mp4');
+		expect(a.embedVideoUrl).toBeUndefined();
+		expect(a.has.video).toBe(true);
+	});
+});
+
 describe('makePostAssertions video detection', () => {
 	function pvWith(url?: string, embed_video_url?: string): PostView {
 		return { post: { url, embed_video_url }, creator: { id: 1 } } as unknown as PostView;

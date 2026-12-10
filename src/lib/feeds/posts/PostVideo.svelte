@@ -98,9 +98,10 @@
 				allowfullscreen
 			/>
 		{:else}
-			<!-- click-to-play facade, so many search results/feed items don't all
-			     load heavy iframes at once -->
-			<button class="video-facade" on:click|stopPropagation={() => (videoActivated = true)}>
+			<!-- click-to-play facade; auto-activates when scrolled into view,
+			     but only one iframe at a time so lists don't load dozens of
+			     heavy embeds at once -->
+			<button class="video-facade" bind:this={facadeEl} on:click|stopPropagation={activate}>
 				{#if postView.post.thumbnail_url}
 					<img src={postView.post.thumbnail_url} alt="" />
 				{/if}
@@ -111,7 +112,15 @@
 	{/if}
 </div>
 
+<script lang="ts" context="module">
+	// limits how many iframe embeds are active (playing) at the same time
+	const activeEmbeds = new Set<object>();
+	const MAX_ACTIVE_EMBEDS = 1;
+</script>
+
 <script lang="ts">
+	import { onDestroy, onMount } from 'svelte';
+	import { browser } from '$app/environment';
 	import type { PostView } from 'lemmy-js-client';
 	import { Icon } from 'sheodox-ui';
 	import { hasVideoExtension } from './post-utils';
@@ -119,10 +128,12 @@
 	export let postView: PostView;
 
 	let videoEl: HTMLVideoElement;
+	let facadeEl: HTMLElement;
 	let volume = 0;
-	// iframe embeds only load after a click, so lists/searches with many
-	// video posts don't load dozens of heavy iframes at once
+	// iframe embeds start as a facade and activate on click or when scrolled
+	// into view (only one at a time)
 	let videoActivated = false;
+	const embedToken = {};
 
 	$: videoFileUrl = postView.post.url && hasVideoExtension(postView.post.url) ? postView.post.url : undefined;
 	$: embedVideoUrl = postView.post.embed_video_url || undefined;
@@ -133,6 +144,41 @@
 					.replace('youtube.com/embed/', 'www.youtube-nocookie.com/embed/')
 					.replace(/([?&])autoplay=1/, '$1autoplay=0')
 			: embedVideoUrl;
+
+	function activate() {
+		if (videoActivated) {
+			return;
+		}
+		videoActivated = true;
+		if (!videoFileUrl) {
+			activeEmbeds.add(embedToken);
+		}
+	}
+
+	let embedObserver: IntersectionObserver | undefined;
+
+	onMount(() => {
+		if (!browser || videoFileUrl || videoActivated || typeof IntersectionObserver === 'undefined' || !facadeEl) {
+			return;
+		}
+		embedObserver = new IntersectionObserver(
+			(entries) => {
+				for (const entry of entries) {
+					if (entry.isIntersecting && entry.intersectionRatio >= 0.6 && activeEmbeds.size < MAX_ACTIVE_EMBEDS) {
+						activate();
+						embedObserver?.disconnect();
+					}
+				}
+			},
+			{ threshold: [0.6] }
+		);
+		embedObserver.observe(facadeEl);
+	});
+
+	onDestroy(() => {
+		embedObserver?.disconnect();
+		activeEmbeds.delete(embedToken);
+	});
 
 	function onVolumeChange(e: Event) {
 		volume = Number((e.target as HTMLInputElement).value);

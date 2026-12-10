@@ -30,7 +30,7 @@ export function hasImageExtension(url?: string) {
 
 	try {
 		const u = new URL(url);
-		return /\.(png|jpg|jpeg|webp)$/.test(u.pathname);
+		return /\.(png|jpg|jpeg|webp|gif|avif)$/i.test(u.pathname);
 	} catch (e) {
 		return false;
 	}
@@ -106,9 +106,16 @@ export function makePostAssertions(pv: PostView, myUserId?: number): PostAsserti
 		imageSrc = pv.post.url;
 	}
 
-	const videoFileUrl = hasVideoExtension(pv.post.url) ? pv.post.url : undefined;
-	// link metadata often lacks embed_video_url for youtube etc., derive it
-	const embedVideoUrl = pv.post.embed_video_url || getPlatformEmbedVideoUrl(pv.post.url) || undefined;
+	// link metadata often lacks embed_video_url for youtube etc., derive it;
+	// some providers (e.g. redgifs) put a direct mp4 in embed_video_url, which
+	// we play natively instead of in an iframe
+	const rawEmbedVideoUrl = pv.post.embed_video_url || getPlatformEmbedVideoUrl(pv.post.url) || undefined;
+	const videoFileUrl = hasVideoExtension(pv.post.url)
+		? pv.post.url
+		: rawEmbedVideoUrl && hasVideoExtension(rawEmbedVideoUrl)
+		? rawEmbedVideoUrl
+		: undefined;
+	const embedVideoUrl = videoFileUrl ? undefined : rawEmbedVideoUrl;
 
 	const hasParts = {
 		image: !!imageSrc,
