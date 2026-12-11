@@ -18,7 +18,7 @@
 </style>
 
 <svg viewBox="0 0 100 100" class={size}>
-	<image xlink:href="/logo.svg" />
+	<image xlink:href="/logo.svg" width="100" height="100" />
 </svg>
 
 <script lang="ts">

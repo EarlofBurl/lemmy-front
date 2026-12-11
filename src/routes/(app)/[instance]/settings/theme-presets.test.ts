@@ -32,3 +32,35 @@ describe('theme presets', () => {
 		]);
 	});
 });
+
+import { findMatchingPreset } from './theme-presets';
+
+describe('findMatchingPreset', () => {
+	it('finds the preset matching all values', () => {
+		const gruvbox = themePresets.find((p) => p.name === 'gruvbox-dark')!;
+		const found = findMatchingPreset({
+			themeHue: gruvbox.themeHue,
+			themeSaturation: gruvbox.themeSaturation,
+			linkHue: gruvbox.linkHue,
+			upvoteHue: gruvbox.upvoteHue,
+			downvoteHue: gruvbox.downvoteHue,
+			colorScheme: gruvbox.colorScheme,
+			pureTheme: gruvbox.pureTheme
+		});
+		expect(found?.name).toBe('gruvbox-dark');
+	});
+
+	it('returns undefined when a single value differs', () => {
+		const preset = themePresets.find((p) => p.name === 'sepia')!;
+		const found = findMatchingPreset({
+			themeHue: preset.themeHue + 1,
+			themeSaturation: preset.themeSaturation,
+			linkHue: preset.linkHue,
+			upvoteHue: preset.upvoteHue,
+			downvoteHue: preset.downvoteHue,
+			colorScheme: preset.colorScheme,
+			pureTheme: preset.pureTheme
+		});
+		expect(found).toBeUndefined();
+	});
+});

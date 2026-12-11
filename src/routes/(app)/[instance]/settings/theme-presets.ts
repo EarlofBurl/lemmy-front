@@ -12,6 +12,30 @@ export interface ThemePreset {
 	pureTheme: boolean;
 }
 
+export interface ThemePresetValues {
+	themeHue: number;
+	themeSaturation: number;
+	linkHue: number;
+	upvoteHue: number;
+	downvoteHue: number;
+	colorScheme: 'light' | 'dark' | null;
+	pureTheme: boolean;
+}
+
+// the preset matching the given settings, or undefined for custom values
+export function findMatchingPreset(values: ThemePresetValues): ThemePreset | undefined {
+	return themePresets.find(
+		(preset) =>
+			values.themeHue === preset.themeHue &&
+			values.themeSaturation === preset.themeSaturation &&
+			values.linkHue === preset.linkHue &&
+			values.upvoteHue === preset.upvoteHue &&
+			values.downvoteHue === preset.downvoteHue &&
+			values.colorScheme === preset.colorScheme &&
+			values.pureTheme === preset.pureTheme
+	);
+}
+
 // curated presets for the hue/saturation theming system; the palette of
 // well-known color schemes is approximated via the theme hue and
 // saturation, so the UI stays recognizably Alexandrite

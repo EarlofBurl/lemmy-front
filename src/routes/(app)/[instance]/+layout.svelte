@@ -120,6 +120,7 @@
 	import { writable, type Unsubscriber, readable, derived } from 'svelte/store';
 	import IconButton from '$lib/IconButton.svelte';
 	import { setSettingsContext } from '$lib/settings-context';
+	import { themePresets, findMatchingPreset } from './settings/theme-presets';
 	import HeaderUserMenu from './HeaderUserMenu.svelte';
 	import { localStorageBackedStore } from '$lib/utils';
 	import { AlexandriteSettingsDefaults } from '$lib/settings-context';
@@ -207,6 +208,22 @@
 	const sxColorScheme = getSxColorSchemeContext();
 
 	$: $sxColorScheme = $colorScheme;
+
+	// the theme preset matching the current settings; its background
+	// palette is applied via a class on the html element (see style.scss)
+	const activeThemePreset = derived(
+		[themeHue, themeSaturation, linkHue, upvoteHue, downvoteHue, colorScheme, pureTheme],
+		([hue, saturation, link, upvote, downvote, scheme, pure]) =>
+			findMatchingPreset({
+				themeHue: hue,
+				themeSaturation: saturation,
+				linkHue: link,
+				upvoteHue: upvote,
+				downvoteHue: downvote,
+				colorScheme: scheme,
+				pureTheme: pure
+			})
+	);
 
 	async function checkUnread() {
 		if (!jwt) {
@@ -344,6 +361,16 @@
 			pureTheme.subscribe((pure) => {
 				// add or remove .pure-theme from the html element so styles.scss overrides apply anywhere on the page
 				document.documentElement.classList.toggle('pure-theme', pure);
+			}),
+			activeThemePreset.subscribe((preset) => {
+				// toggle the active preset's class on the html element so the
+				// background palette overrides in styles.scss apply everywhere
+				for (const themePreset of themePresets) {
+					document.documentElement.classList.toggle(
+						`theme-preset-${themePreset.name}`,
+						preset?.name === themePreset.name && themePreset.name !== 'alexandrite'
+					);
+				}
 			})
 		);
 

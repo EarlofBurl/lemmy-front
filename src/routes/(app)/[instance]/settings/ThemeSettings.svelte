@@ -55,7 +55,7 @@
 	import { Checkbox, Stack, Fieldset, Icon, Select } from 'sheodox-ui';
 	import VoteButtons from '$lib/VoteButtons.svelte';
 	import ThemeSlider from './ThemeSlider.svelte';
-	import { themePresets, type ThemePreset } from './theme-presets';
+	import { themePresets, findMatchingPreset } from './theme-presets';
 
 	const { themeHue, themeSaturation, linkHue, upvoteHue, downvoteHue, colorScheme, pureTheme } = getSettingsContext();
 
@@ -78,20 +78,17 @@
 	// as soon as a slider is moved it falls back to "Custom"
 	let selectedPresetName = 'custom';
 
-	$: currentPresetName = themePresets.find((preset) => presetMatches(preset))?.name ?? 'custom';
+	$: currentPresetName =
+		findMatchingPreset({
+			themeHue: $themeHue,
+			themeSaturation: $themeSaturation,
+			linkHue: $linkHue,
+			upvoteHue: $upvoteHue,
+			downvoteHue: $downvoteHue,
+			colorScheme: $colorScheme,
+			pureTheme: $pureTheme
+		})?.name ?? 'custom';
 	$: selectedPresetName = currentPresetName;
-
-	function presetMatches(preset: ThemePreset) {
-		return (
-			$themeHue === preset.themeHue &&
-			$themeSaturation === preset.themeSaturation &&
-			$linkHue === preset.linkHue &&
-			$upvoteHue === preset.upvoteHue &&
-			$downvoteHue === preset.downvoteHue &&
-			$colorScheme === preset.colorScheme &&
-			$pureTheme === preset.pureTheme
-		);
-	}
 
 	function onPresetChange() {
 		const preset = themePresets.find((p) => p.name === selectedPresetName);

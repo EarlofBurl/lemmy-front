@@ -91,3 +91,68 @@ html.sx-theme-light {
 	border-radius: 5px;
 	padding: var(--sx-spacing-1);
 }
+
+// per-theme background palettes for the fork's theme presets. these
+// override the structural grays (page background, cards, sidebar,
+// borders) with the conventions of each color scheme; text and accent
+// colors stay in the hue-tinted system. specificity (html.sx-theme-x +
+// preset class) beats sheodox's :root[.sx-theme-x] definitions.
+html.sx-theme-dark.theme-preset-gruvbox-dark {
+	// gruvbox bg0/bg1/bg2/bg3/bg4
+	--sx-gray-900: #282828;
+	--sx-gray-875: #2c2a29;
+	--sx-gray-850: #323030;
+	--sx-gray-825: #383534;
+	--sx-gray-800: #3c3836;
+	--sx-gray-700: #504945;
+	--sx-gray-600: #665c54;
+	--sx-gray-500: #7c6f64;
+}
+
+html.sx-theme-light.theme-preset-gruvbox-light {
+	// gruvbox light bg0/bg1/bg2/bg3/bg4
+	--sx-gray-900: #fbf1c7;
+	--sx-gray-875: #f6ecc0;
+	--sx-gray-850: #f1e5b8;
+	--sx-gray-825: #ebdbb2;
+	--sx-gray-800: #e2d0a8;
+	--sx-gray-700: #d5c0a8;
+	--sx-gray-600: #bdae93;
+	--sx-gray-500: #a89984;
+}
+
+html.sx-theme-light.theme-preset-solarized-light {
+	// solarized light bg/bg highlight with warm paper surfaces
+	--sx-gray-900: #fdf6e3;
+	--sx-gray-875: #fbf1de;
+	--sx-gray-850: #f5eeda;
+	--sx-gray-825: #eee8d5;
+	--sx-gray-800: #e8e2cf;
+	--sx-gray-700: #ddd6c0;
+	--sx-gray-600: #c6c0ab;
+	--sx-gray-500: #a8a190;
+}
+
+html.sx-theme-dark.theme-preset-catppuccin-mocha {
+	// catppuccin mocha base/surface0/surface1/surface2/overlay0
+	--sx-gray-900: #1e1e2e;
+	--sx-gray-875: #262637;
+	--sx-gray-850: #2a2a3e;
+	--sx-gray-825: #2e2e44;
+	--sx-gray-800: #313244;
+	--sx-gray-700: #41434e;
+	--sx-gray-600: #585b70;
+	--sx-gray-500: #6c7086;
+}
+
+html.sx-theme-light.theme-preset-sepia {
+	// warm, barely tinted paper look for long reading sessions
+	--sx-gray-900: #f5ecd9;
+	--sx-gray-875: #f2e8d1;
+	--sx-gray-850: #efe3c9;
+	--sx-gray-825: #eadcbf;
+	--sx-gray-800: #e4d6b4;
+	--sx-gray-700: #d8c9a6;
+	--sx-gray-600: #c6b78f;
+	--sx-gray-500: #a89e77;
+}
