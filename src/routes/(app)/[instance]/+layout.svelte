@@ -22,11 +22,7 @@
 	position="fixed"
 >
 	<div slot="logo" class="header-logo">
-		{#if $siteMeta.site_view.site.icon}
-			<InstanceLogo />
-		{:else}
-			<Logo />
-		{/if}
+		<Logo />
 	</div>
 	<div slot="headerCenter">
 		<form method="GET" action="/{$instance}/search" on:submit={onSearchSubmit}>
@@ -80,7 +76,7 @@
 	<Modals />
 	<Sidebar bind:menuOpen={$navSidebarOpen} docked={$navSidebarDocked}>
 		<div slot="header" class="f-row align-items-center">
-			<InstanceLogo />
+			<Logo />
 			<h1 class="ml-2 sx-font-size-4">{config.siteName || $siteMeta.site_view.site.name}</h1>
 		</div>
 
@@ -128,7 +124,6 @@
 	import { localStorageBackedStore } from '$lib/utils';
 	import { AlexandriteSettingsDefaults } from '$lib/settings-context';
 	import { profile, instance } from '$lib/profiles/profiles';
-	import InstanceLogo from './InstanceLogo.svelte';
 
 	export let data;
 
