@@ -10,6 +10,12 @@
 <Fieldset legend="Theme">
 	<Stack dir="r" gap={4}>
 		<Stack dir="c" gap={4} cl="f-1">
+			<Select bind:value={selectedPresetName} label="Theme Preset" on:change={onPresetChange}>
+				<option value="custom">Custom</option>
+				{#each themePresets as preset}
+					<option value={preset.name}>{preset.label}</option>
+				{/each}
+			</Select>
 			<Select bind:value={$colorScheme} label="Color Scheme">
 				{#each colorSchemes as opt}
 					<option value={opt.value}>{opt.label}</option>
@@ -49,6 +55,7 @@
 	import { Checkbox, Stack, Fieldset, Icon, Select } from 'sheodox-ui';
 	import VoteButtons from '$lib/VoteButtons.svelte';
 	import ThemeSlider from './ThemeSlider.svelte';
+	import { themePresets, type ThemePreset } from './theme-presets';
 
 	const { themeHue, themeSaturation, linkHue, upvoteHue, downvoteHue, colorScheme, pureTheme } = getSettingsContext();
 
@@ -66,6 +73,39 @@
 			label: 'Dark'
 		}
 	];
+
+	// the select tracks the preset whose values match the current settings;
+	// as soon as a slider is moved it falls back to "Custom"
+	let selectedPresetName = 'custom';
+
+	$: currentPresetName = themePresets.find((preset) => presetMatches(preset))?.name ?? 'custom';
+	$: selectedPresetName = currentPresetName;
+
+	function presetMatches(preset: ThemePreset) {
+		return (
+			$themeHue === preset.themeHue &&
+			$themeSaturation === preset.themeSaturation &&
+			$linkHue === preset.linkHue &&
+			$upvoteHue === preset.upvoteHue &&
+			$downvoteHue === preset.downvoteHue &&
+			$colorScheme === preset.colorScheme &&
+			$pureTheme === preset.pureTheme
+		);
+	}
+
+	function onPresetChange() {
+		const preset = themePresets.find((p) => p.name === selectedPresetName);
+		if (!preset) {
+			return;
+		}
+		$themeHue = preset.themeHue;
+		$themeSaturation = preset.themeSaturation;
+		$linkHue = preset.linkHue;
+		$upvoteHue = preset.upvoteHue;
+		$downvoteHue = preset.downvoteHue;
+		$colorScheme = preset.colorScheme;
+		$pureTheme = preset.pureTheme;
+	}
 
 	function onDefaultTheme() {
 		if (confirm('Are you sure you want to reset your theme?')) {
