@@ -89,7 +89,7 @@
 			icon: 'shuffle',
 			as: 'a'
 		})),
-		{ text: 'About Alexandrite', icon: 'address-card', href: '/about', as: 'a' },
+		{ text: 'About lemmy-front', icon: 'address-card', href: '/about', as: 'a' },
 		{ text: 'Help', icon: 'question-circle', href: '/help', as: 'a' },
 		{
 			text: 'Logout',

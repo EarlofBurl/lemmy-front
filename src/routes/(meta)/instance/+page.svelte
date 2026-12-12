@@ -85,7 +85,7 @@
 	>
 {/if}
 
-<a href="/about" class="text-align-center inline-link">About Alexandrite / Support Development</a>
+<a href="/about" class="text-align-center inline-link">About lemmy-front / Support Development</a>
 
 <script lang="ts">
 	import { Alert, Icon, TextInput, Stack, ExternalLink } from 'sheodox-ui';
