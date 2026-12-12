@@ -16,23 +16,31 @@
 <Layout size="narrow">
 	<div class="has-inline-links">
 		<h1 class="sx-font-size-9">About</h1>
-		<p>Alexandrite is built by <ExternalLink href="https://sheodox.com/">sheodox</ExternalLink>.</p>
-
 		<p>
-			Feel free to request features or report issues by submitting an issue on <ExternalLink
-				href="https://github.com/sheodox/alexandrite/issues">Github</ExternalLink
-			>!
+			This is <strong>lemmy-front</strong>, a personal, self-hosted web frontend for
+			<a href="https://join-lemmy.org/">Lemmy</a>. Its whole look and feel is borrowed from
+			<ExternalLink href="https://github.com/sheodox/alexandrite">Alexandrite</ExternalLink> — this site would not exist
+			without it.
+		</p>
+
+		<h2>Alexandrite, the original</h2>
+		<p>
+			Alexandrite is built by <ExternalLink href="https://sheodox.com/">sheodox</ExternalLink>, and it is a wonderful
+			desktop-first alternative UI for Lemmy. If you want to request features or report issues there, submit an issue on
+			its
+			<ExternalLink href="https://github.com/sheodox/alexandrite/issues">GitHub repository</ExternalLink>!
 		</p>
 
 		<p>
 			Come join the community at <a href="/{$profile.instance}/c/alexandrite@lemmy.world">!alexandrite@lemmy.world</a>.
 		</p>
 
-		<h2>Support Development</h2>
+		<h2>Support the original developer</h2>
 		<p>
-			If you'd like to donate to support development of Alexandrite you can tip me on <ExternalLink
-				href="https://www.buymeacoffee.com/sheodox">Buy me a coffee</ExternalLink
-			>. Any support is appreciated, either financially or by sharing the site with your friends!
+			A lot of love and effort went into Alexandrite, and most of this site is that work. If you like this frontend,
+			please consider supporting the original author — tip
+			<ExternalLink href="https://www.buymeacoffee.com/sheodox">sheodox on Buy me a coffee</ExternalLink>. Any support
+			is appreciated, either financially or by sharing the site with your friends!
 		</p>
 
 		<ExternalLink href="https://www.buymeacoffee.com/sheodox">
@@ -43,17 +51,22 @@
 			/>
 		</ExternalLink>
 
-		<p>Alexandrite is nothing without Lemmy and the various instances. Remember to support them too!</p>
+		<p>Lemmy and its instances do the heavy lifting — remember to support them too!</p>
 
-		<h2>Other Project By Me</h2>
-
+		<h2>About this fork</h2>
 		<p>
-			<ExternalLink href="https://sheodox.com/">Check out my other projects!</ExternalLink> I have several projects both
-			for productivity and learning Japanese, you might find something you like!
+			lemmy-front is a
+			<ExternalLink href="https://github.com/EarlofBurl/lemmy-front">public fork of Alexandrite</ExternalLink>
+			(AGPL-3.0, like upstream) maintained for personal self-hosting. On top of the original it adds the reading flow (scroll-read
+			with an unobtrusive read marker, timeline and scroll position persistence), inline media embedding for video posts
+			and images, curated theme presets, a feed keyword filter, and an optional login gate for publishing a private instance
+			on the internet.
 		</p>
 
-		<h2>Why "Alexandrite"</h2>
-		<p>It's the name of the gem stone in my wife's wedding ring, and I just think it looks cool.</p>
+		<h2>Why &quot;Alexandrite&quot;</h2>
+		<p>
+			It's the name of the gem stone in the original author's wife's wedding ring, and he just thinks it looks cool.
+		</p>
 
 		<p><strong>Have a great day!</strong></p>
 
@@ -63,10 +76,11 @@
 			<!-- linting doesn't recognize this, but all the other types know it's defined -->
 			<!-- svelte-ignore missing-declaration -->
 			<!-- eslint-disable-next-line no-undef -->
-			Alexandrite version <span class="sx-badge-gray m-0 version">{__ALEXANDRITE_VERSION__}</span>
+			Based on Alexandrite version <span class="sx-badge-gray m-0 version">{__ALEXANDRITE_VERSION__}</span>
 		</p>
 		<p>
-			<ExternalLink href="https://github.com/sheodox/alexandrite/releases">View Release history</ExternalLink>
+			<ExternalLink href="https://github.com/EarlofBurl/lemmy-front">View this fork's source code</ExternalLink> or
+			<ExternalLink href="https://github.com/sheodox/alexandrite/releases">the upstream release history</ExternalLink>.
 		</p>
 	</div>
 </Layout>
