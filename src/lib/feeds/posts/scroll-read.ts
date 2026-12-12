@@ -18,9 +18,14 @@ interface MarkReadOnScrollParams {
 
 // one observer per scroll container (root), shared by all posts in that feed
 const observers = new Map<Element | null, IntersectionObserver>();
-// in-flight mark-read requests, keyed by post id + direction, to avoid
-// spamming the API with duplicate calls (but still allow toggling back)
-const pendingRead = new Set<string>();
+
+// batched mark-read requests: scrolling marks many posts in quick
+// succession, one API call per post quickly hits an instance's rate
+// limit. posts are queued and flushed together instead.
+const readQueue = new Map<number, boolean>();
+let flushTimeout: ReturnType<typeof setTimeout> | undefined;
+const FLUSH_DELAY_MS = 2000;
+const FLUSH_BATCH_SIZE = 50;
 
 // lightweight read-state overlay (postId -> read), so toggling a post's read
 // state doesn't rebuild the whole feed store (which would re-render every
@@ -68,30 +73,59 @@ function getObserver(root: Element | null): IntersectionObserver {
 	return observer;
 }
 
-// mark a post as read/unread, both from scroll-read and from the UI toggle
-export async function setPostRead(postId: number, read: boolean) {
-	const key = `${postId}:${read}`;
-	if (pendingRead.has(key)) {
+// mark a post as read/unread, both from scroll-read and from the UI
+// toggle. the local state updates immediately, the api call is queued
+// and flushed in batches
+export function setPostRead(postId: number, read: boolean) {
+	const { loggedIn } = get(profile);
+	if (!loggedIn) {
+		return;
+	}
+	// update only the lightweight read-state overlay, rebuilding the whole
+	// feed store here would re-render every visible post on each mark
+	postReadState.update((m) => {
+		const next = new Map(m);
+		next.set(postId, read);
+		return next;
+	});
+	// last write wins, so toggling a post back and forth is sent once
+	readQueue.set(postId, read);
+	if (readQueue.size >= FLUSH_BATCH_SIZE) {
+		flushReadQueue();
+		return;
+	}
+	if (!flushTimeout) {
+		flushTimeout = setTimeout(flushReadQueue, FLUSH_DELAY_MS);
+	}
+}
+
+async function flushReadQueue() {
+	if (flushTimeout) {
+		clearTimeout(flushTimeout);
+		flushTimeout = undefined;
+	}
+	if (readQueue.size === 0) {
 		return;
 	}
 	const { client, loggedIn } = get(profile);
 	if (!loggedIn) {
+		readQueue.clear();
 		return;
 	}
-	pendingRead.add(key);
-	try {
-		await client.markPostAsRead({ post_ids: [postId], read });
-		// update only the lightweight read-state overlay, rebuilding the whole
-		// feed store here would re-render every visible post on each mark
-		postReadState.update((m) => {
-			const next = new Map(m);
-			next.set(postId, read);
-			return next;
-		});
-	} catch (e) {
-		console.error('failed to mark post as read', e);
-	} finally {
-		pendingRead.delete(key);
+	// group by read direction so one flush can mark and unmark together
+	const groups = new Map<boolean, number[]>();
+	for (const [postId, read] of readQueue) {
+		const ids = groups.get(read) ?? [];
+		ids.push(postId);
+		groups.set(read, ids);
+	}
+	readQueue.clear();
+	for (const [read, postIds] of groups) {
+		try {
+			await client.markPostAsRead({ post_ids: postIds, read });
+		} catch (e) {
+			console.error('failed to mark posts as read', e);
+		}
 	}
 }
 
@@ -106,7 +140,7 @@ export function markReadOnScroll(el: HTMLElement, params: MarkReadOnScrollParams
 	const observe = (p: MarkReadOnScrollParams) => {
 		const postId = p.postView.post.id;
 		el.dataset.postId = String(postId);
-		if (isPostRead(postId, p.postView.read) || pendingRead.has(`${postId}:true`)) {
+		if (isPostRead(postId, p.postView.read)) {
 			observer.unobserve(el);
 			return;
 		}
