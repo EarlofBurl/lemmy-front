@@ -44,7 +44,7 @@
 					<slot name="community" />
 				</Stack>
 				{#if direction === 'row' && mode === 'list'}
-					<ListContentPreviews {postView} />
+					<ListContentPreviews {postView} on:overlay={() => dispatch('overlay', postView.post.id)} />
 				{/if}
 				{#if !buttonsBelow}
 					<Stack dir="r" gap={2} align="center" cl="responsive-text">
@@ -56,7 +56,7 @@
 			</Stack>
 		</div>
 		{#if direction === 'column' && mode === 'list'}
-			<ListContentPreviews {postView} />
+			<ListContentPreviews {postView} on:overlay={() => dispatch('overlay', postView.post.id)} />
 		{/if}
 		{#if buttonsBelow}
 			<Stack dir="r" gap={2} align="center" cl="responsive-text">

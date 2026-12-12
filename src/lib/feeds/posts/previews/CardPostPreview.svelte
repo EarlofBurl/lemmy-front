@@ -41,6 +41,10 @@
 		position: relative;
 		z-index: 1;
 	}
+	/* the text preview opens the post overlay on click, like the title does */
+	.body-preview-click {
+		cursor: pointer;
+	}
 	/* cap card image height like reddit/piefed do, click opens the lightbox
 	   for the full-size image */
 	.card-image {
@@ -106,7 +110,17 @@
 
 			{#if mode === 'list' && postAssertions.has.body}
 				<div class="px-2">
-					<PostBody {postView} preview reflectRead dedupeEmbed />
+					<!-- clicking the text preview opens the post (image clicks stay
+					     in the lightbox); links inside and text selection are kept -->
+					<div
+						class="body-preview-click"
+						role="button"
+						tabindex="0"
+						on:click={onBodyPreviewClick}
+						on:keydown={onBodyPreviewKeydown}
+					>
+						<PostBody {postView} preview reflectRead dedupeEmbed />
+					</div>
 				</div>
 			{/if}
 			<Stack dir="r" gap={2} align="center" justify="between" cl="px-2 pb-2">
@@ -147,6 +161,22 @@
 
 	function dispatchOverlay() {
 		dispatch('overlay', postView.post.id);
+	}
+
+	function onBodyPreviewClick(e: MouseEvent) {
+		// links in the body open their target, text selection is kept
+		if ((e.target as HTMLElement).closest('a') || window.getSelection()?.toString()) {
+			return;
+		}
+		dispatchOverlay();
+	}
+
+	function onBodyPreviewKeydown(e: KeyboardEvent) {
+		if (e.key !== 'Enter' && e.key !== ' ') {
+			return;
+		}
+		e.preventDefault();
+		dispatchOverlay();
 	}
 
 	export let postView: PostView;
