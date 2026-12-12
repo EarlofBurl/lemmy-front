@@ -559,8 +559,12 @@
 	}
 
 	function onCopyLink() {
-		const communityName = nameAtInstance(postView.community);
-		copyToClipboard(`${location.origin}/${$profile.instance}/c/${communityName}/post/${postView.post.id}`);
+		// copy the post's canonical url on its home instance, not this
+		// frontend's url — shared links must work for everyone, and this
+		// frontend may not even be publicly reachable
+		copyToClipboard(
+			postView.post.ap_id || `${location.origin}/${$profile.instance}/post/${postView.post.id}`
+		);
 		createAutoExpireToast({ message: 'Link copied to clipboard' });
 	}
 

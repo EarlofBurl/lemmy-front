@@ -371,7 +371,12 @@
 	})();
 
 	function onCopyLink() {
-		copyToClipboard(`${location.origin}/${$profile.instance}/comment/${contentView.view.comment.id}`);
+		// copy the comment's canonical url on its home instance, not this
+		// frontend's url — shared links must work for everyone
+		copyToClipboard(
+			contentView.view.comment.ap_id ||
+				`${location.origin}/${$profile.instance}/comment/${contentView.view.comment.id}`
+		);
 		createAutoExpireToast({ message: 'Link copied to clipboard' });
 	}
 
