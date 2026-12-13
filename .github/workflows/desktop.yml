@@ -67,7 +67,7 @@ jobs:
         run: |
           git archive --format=tar -o /tmp/lemmy-front-src.tar HEAD
           flatpak-builder --user --install-deps-from=flathub --force-clean --repo=repo build-dir build-aux/flatpak/de.morschel.LemmyFront.json
-          flatpak build-bundle repo lemmy-front_x86_64.flatpak de.morschel.LemmyFront
+          flatpak build-bundle repo lemmy-front_x86_64.flatpak de.morschel.LemmyFront stable
       - name: upload bundle to draft release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
