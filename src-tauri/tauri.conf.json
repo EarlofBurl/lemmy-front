@@ -1,0 +1,34 @@
+{
+	"$schema": "https://schema.tauri.app/config/2",
+	"productName": "lemmy-front",
+	"version": "0.1.0",
+	"identifier": "de.morschel.lemmyfront",
+	"build": {
+		"beforeBuildCommand": "npm run build:desktop",
+		"beforeDevCommand": "npm run dev",
+		"devUrl": "http://localhost:5173",
+		"frontendDist": "../build"
+	},
+	"app": {
+		"windows": [
+			{
+				"title": "lemmy-front",
+				"width": 1280,
+				"height": 800,
+				"minWidth": 800,
+				"minHeight": 500
+			}
+		],
+		"security": {
+			"csp": "script-src 'self'; frame-src https:; style-src 'self' 'unsafe-inline'"
+		}
+	},
+	"bundle": {
+		"active": true,
+		"targets": ["deb", "appimage", "nsis"],
+		"icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+		"category": "SocialNetwork",
+		"shortDescription": "Desktop app for a self-hosted Lemmy frontend",
+		"longDescription": "lemmy-front desktop: a personal Lemmy frontend (fork of Alexandrite) bundled as a desktop app. Talks directly to your Lemmy instance's API."
+	}
+}

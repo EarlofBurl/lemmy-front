@@ -1,0 +1,34 @@
+name: Desktop
+
+# builds the tauri desktop app for linux (AppImage, deb) and windows
+# (NSIS setup) and attaches them to a draft github release
+on:
+  push:
+    tags: ['desktop-v*']
+  workflow_dispatch:
+
+jobs:
+  build-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Build desktop app
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: desktop-v__VERSION__
+          releaseName: 'lemmy-front desktop v__VERSION__'
+          releaseBody: 'Desktop builds: AppImage and .deb for Linux, NSIS setup for Windows.'
+          releaseDraft: true

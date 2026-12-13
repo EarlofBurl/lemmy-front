@@ -125,6 +125,12 @@ This publishes the app on `APP_PORT` (default `8536`, for direct LAN access) and
 
 See [.env.example](.env.example) for the full list of app variables.
 
+## Desktop app
+
+The repo contains a Tauri 2 desktop app (`src-tauri/`) that bundles the frontend as a fully static build (`npm run build:desktop`) and talks **directly** to your Lemmy instance's API — no self-hosted server or auth gate involved. Building the web app once via `docker` and installing the desktop app are both standalone options.
+
+Releases: pushing a tag `desktop-v*` triggers the [Desktop workflow](.github/workflows/desktop.yml), which builds Linux (AppImage, `.deb`) and Windows (NSIS setup) bundles and uploads them to a draft GitHub release. First-party icons are generated from the fork logo in `src-tauri/icons/`.
+
 ## Development
 
 ```bash
