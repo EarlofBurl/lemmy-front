@@ -15,10 +15,6 @@
 	],
 	"build-options": {
 		"build-args": ["--share=network"],
-		"sdk-extensions": [
-			"org.freedesktop.Sdk.Extension.rust-stable",
-			"org.freedesktop.Sdk.Extension.node22"
-		],
 		"append-path": "/usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin",
 		"env": {
 			"CARGO_HOME": "/run/build/lemmy-front/.cargo-home",

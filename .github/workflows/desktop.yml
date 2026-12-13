@@ -58,6 +58,11 @@ jobs:
           sudo apt-get install -y flatpak flatpak-builder jq
       - name: add flathub remote
         run: flatpak --user remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+      - name: install sdk extensions
+        run: |
+          flatpak install --user --noninteractive flathub \
+            org.freedesktop.Sdk.Extension.node22//26.08 \
+            org.freedesktop.Sdk.Extension.rust-stable//26.08
       - name: build flatpak
         run: |
           git archive --format=tar -o /tmp/lemmy-front-src.tar HEAD
