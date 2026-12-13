@@ -20,3 +20,6 @@ vite.config.ts.timestamp-*
 
 # auth proxy (plain node, not part of the sveltekit app)
 proxy/Dockerfile
+
+# tauri desktop build artifacts (local builds)
+src-tauri/target

@@ -1,17 +1,6 @@
 <style lang="scss">
-	$sidebarWidth: 30rem;
 	hr {
 		border-color: var(--sx-gray-transparent-lighter);
-	}
-	.page-column-sidebar {
-		background-color: var(--sx-gray-800);
-		width: 30rem;
-		padding: 1rem;
-		border-left: 2px solid var(--sx-gray-transparent-light);
-		background-color: var(--sx-gray-800);
-		width: #{$sidebarWidth};
-		padding: 1rem;
-		overflow: auto;
 	}
 
 	section.post {
@@ -21,9 +10,6 @@
 	.comment-sort-bar {
 		width: 60rem;
 		max-width: 100%;
-	}
-	.sidebar-hidden .page-column-sidebar {
-		display: none;
 	}
 	.page-column {
 		overflow: auto;
@@ -44,8 +30,6 @@
 <!-- keydown is just an extra convenience, not the only way to close the post -->
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div
-	class:sidebar-hidden={!$sidebarVisible}
-	class:sidebar-visible={$sidebarVisible}
 	class="f-row post-page-root"
 	class:centered
 	on:keydown={onPostPageKeydown}
@@ -175,19 +159,12 @@
 			/>
 		</section>
 	</div>
-	<!-- svelte-ignore a11y-no-noninteractive-tabindex -->
-	<div class="page-column page-column-sidebar virtual-feed-scroll-container" tabindex="0">
-		<aside>
-			<CommunitySidebar {communityName} />
-		</aside>
-	</div>
 </div>
 
 <script lang="ts">
 	import { Select, Search, Stack, Icon, Breadcrumbs, Accordion, focus } from 'sheodox-ui';
 	import PostLayout from './feeds/posts/PostLayout.svelte';
 	import CommentTree from '$lib/comments/CommentTree.svelte';
-	import CommunitySidebar from './CommunitySidebar.svelte';
 	import type { CommentSortType, CommentView, PostView } from 'lemmy-js-client';
 	import PostNavigationBar from './PostNavigationBar.svelte';
 	import { CommentSortOptions } from './feed-filters';
@@ -230,7 +207,7 @@
 	export let crossPosts: PostView[] | null = null;
 
 	const showNewCommentComposer = localStorageBackedStore('show-new-comment-composer', true);
-	const { sidebarVisible, nsfwImageHandling, commentDefaultSort } = getSettingsContext();
+	const { nsfwImageHandling, commentDefaultSort } = getSettingsContext();
 	const { screenDimensions } = getAppContext();
 
 	let commentAPIs: CommentAPI[] | undefined;

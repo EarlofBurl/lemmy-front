@@ -53,12 +53,7 @@
 			<Alert variant="error">{errMsg}</Alert>
 		{/if}
 		{#if !config.forcedInstance}
-			<TextInput
-				placeholder="Your chosen Lemmy website, e.g. lemmy.ml or lemmy.world"
-				name="instance"
-				bind:value={instance}>Instance</TextInput
-			>
-
+			<InstancePicker bind:value={instance} />
 			<Separator>Login Info (Optional)</Separator>
 		{/if}
 
@@ -89,6 +84,7 @@
 
 <script lang="ts">
 	import { Alert, Icon, TextInput, Stack, ExternalLink } from 'sheodox-ui';
+	import InstancePicker from '$lib/InstancePicker.svelte';
 	import BusyButton from '$lib/BusyButton.svelte';
 	import Separator from '$lib/Separator.svelte';
 	import Title from '$lib/Title.svelte';

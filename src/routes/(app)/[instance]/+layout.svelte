@@ -107,7 +107,7 @@
 	import CommunityContext from '$lib/community-context/CommunityContext.svelte';
 	import ModContext from '$lib/mod/ModContext.svelte';
 	import HeaderCreateMenu from './HeaderCreateMenu.svelte';
-	import { Sidebar, Header, Icon, Search, Toasts, Modals, getSxColorSchemeContext } from 'sheodox-ui';
+	import { Sidebar, Header, Icon, Search, Toasts, Modals } from 'sheodox-ui';
 	import ProfileOverlay from '$lib/profiles/ProfileOverlay.svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import AppSidebar from './AppSidebar.svelte';
@@ -117,13 +117,22 @@
 	import Spinner from '$lib/Spinner.svelte';
 	import IconLink from '$lib/IconLink.svelte';
 	import Logo from '$lib/Logo.svelte';
-	import { writable, type Unsubscriber, readable, derived } from 'svelte/store';
+	import { writable, readable, derived } from 'svelte/store';
 	import IconButton from '$lib/IconButton.svelte';
 	import { setSettingsContext } from '$lib/settings-context';
-	import { themePresets, findMatchingPreset } from './settings/theme-presets';
 	import HeaderUserMenu from './HeaderUserMenu.svelte';
 	import { localStorageBackedStore } from '$lib/utils';
 	import { AlexandriteSettingsDefaults } from '$lib/settings-context';
+	import {
+		colorScheme,
+		cssVariables,
+		downvoteHue,
+		linkHue,
+		pureTheme,
+		themeHue,
+		themeSaturation,
+		upvoteHue
+	} from '$lib/theme-stores';
 	import { profile, instance } from '$lib/profiles/profiles';
 
 	export let data;
@@ -165,15 +174,9 @@
 
 	const sidebarVisible = localStorageBackedStore('sidebar-visible', AlexandriteSettingsDefaults.sidebarVisible),
 		showRelativeDates = localStorageBackedStore('show-relative-dates', AlexandriteSettingsDefaults.showRelativeDates),
-		themeHue = localStorageBackedStore('theme-hue', AlexandriteSettingsDefaults.themeHue),
-		linkHue = localStorageBackedStore('link-hue', AlexandriteSettingsDefaults.linkHue),
-		upvoteHue = localStorageBackedStore('upvote-hue', AlexandriteSettingsDefaults.upvoteHue),
-		pureTheme = localStorageBackedStore('pure-theme', AlexandriteSettingsDefaults.pureTheme),
-		downvoteHue = localStorageBackedStore('downvote-hue', AlexandriteSettingsDefaults.downvoteHue),
-		themeSaturation = localStorageBackedStore('theme-saturation', AlexandriteSettingsDefaults.themeSaturation),
+		feedLayout = localStorageBackedStore('feed-layout', AlexandriteSettingsDefaults.feedLayout),
 		nsfwImageHandling = localStorageBackedStore('nsfw-handling', AlexandriteSettingsDefaults.nsfwImageHandling),
 		loadImagesAsWebp = localStorageBackedStore('load-images-as-webp', AlexandriteSettingsDefaults.loadImagesAsWebp),
-		feedLayout = localStorageBackedStore('feed-layout', AlexandriteSettingsDefaults.feedLayout),
 		postPreviewLayout = localStorageBackedStore('post-preview-layout', AlexandriteSettingsDefaults.postPreviewLayout),
 		postListLayoutContentPreview = localStorageBackedStore(
 			'post-list-layout-content-preview',
@@ -193,37 +196,15 @@
 		),
 		navSidebarOpen = writable(false),
 		navSidebarDocked = localStorageBackedStore('nav-sidebar-docked', AlexandriteSettingsDefaults.navSidebarDocked),
-		colorScheme = localStorageBackedStore('color-scheme', AlexandriteSettingsDefaults.colorScheme),
 		showModlogWarning = localStorageBackedStore('show-modlog', AlexandriteSettingsDefaults.showModlogWarning),
 		showModlogWarningModerated = localStorageBackedStore(
 			'show-modlog-moderated',
 			AlexandriteSettingsDefaults.showModlogWarningModerated
 		),
-		cssVariables = writable<Record<string, string | number>>({}),
 		postFilterKeywords = localStorageBackedStore(
 			'post-filter-keywords',
 			AlexandriteSettingsDefaults.postFilterKeywords
 		);
-
-	const sxColorScheme = getSxColorSchemeContext();
-
-	$: $sxColorScheme = $colorScheme;
-
-	// the theme preset matching the current settings; its background
-	// palette is applied via a class on the html element (see style.scss)
-	const activeThemePreset = derived(
-		[themeHue, themeSaturation, linkHue, upvoteHue, downvoteHue, colorScheme, pureTheme],
-		([hue, saturation, link, upvote, downvote, scheme, pure]) =>
-			findMatchingPreset({
-				themeHue: hue,
-				themeSaturation: saturation,
-				linkHue: link,
-				upvoteHue: upvote,
-				downvoteHue: downvote,
-				colorScheme: scheme,
-				pureTheme: pure
-			})
-	);
 
 	async function checkUnread() {
 		if (!jwt) {
@@ -313,16 +294,8 @@
 	const unreadPollMS = 1000 * 60 * 15;
 	// if you're a moderator you want to be alerted of stuff faster
 	const unreadReportPollMS = 1000 * 60 * 1;
-	const styleId = 'alexandrite-style-overrides';
 	let pollIntervals: ReturnType<typeof setInterval>[] = [],
-		headerResizeObserver: ResizeObserver,
-		storeUnsubs: Unsubscriber[] = [];
-
-	$: $cssVariables['--sxo-hue-gray'] = $themeHue;
-	$: $cssVariables['--sxo-hue-link'] = $linkHue;
-	$: $cssVariables['--upvote-hue'] = $upvoteHue;
-	$: $cssVariables['--downvote-hue'] = $downvoteHue;
-	$: $cssVariables['--sxo-hue-gray-saturation-strength'] = $themeSaturation;
+		headerResizeObserver: ResizeObserver;
 
 	onMount(async () => {
 		// track the height of the header, wanted for some styling in various places
@@ -341,39 +314,6 @@
 		// if they want the sidebar to stay open, start with it open
 		$navSidebarOpen = $navSidebarDocked;
 
-		storeUnsubs.push(
-			cssVariables.subscribe((vars) => {
-				let style = document.getElementById(styleId);
-				if (!style) {
-					style = document.createElement('style');
-					style.id = styleId;
-					document.head.appendChild(style);
-				}
-
-				const rules = [];
-
-				for (const [varName, val] of Object.entries(vars)) {
-					rules.push(`${varName}: ${val};`);
-				}
-
-				style.textContent = `:root { ${rules.join('\n')} }`;
-			}),
-			pureTheme.subscribe((pure) => {
-				// add or remove .pure-theme from the html element so styles.scss overrides apply anywhere on the page
-				document.documentElement.classList.toggle('pure-theme', pure);
-			}),
-			activeThemePreset.subscribe((preset) => {
-				// toggle the active preset's class on the html element so the
-				// background palette overrides in styles.scss apply everywhere
-				for (const themePreset of themePresets) {
-					document.documentElement.classList.toggle(
-						`theme-preset-${themePreset.name}`,
-						preset?.name === themePreset.name && themePreset.name !== 'alexandrite'
-					);
-				}
-			})
-		);
-
 		if (!jwt) {
 			return;
 		}
@@ -387,9 +327,6 @@
 	onDestroy(() => {
 		pollIntervals.forEach(clearInterval);
 		headerResizeObserver?.disconnect();
-		storeUnsubs.forEach((unsub) => unsub());
-		storeUnsubs = [];
-		document.getElementById(styleId)?.remove();
 	});
 
 	function onHeaderTitleClick() {

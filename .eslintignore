@@ -14,3 +14,6 @@ yarn.lock
 
 # auth proxy (plain node server, not part of the sveltekit app)
 proxy/
+
+# tauri desktop build artifacts (local builds)
+src-tauri/target

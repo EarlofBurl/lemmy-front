@@ -55,7 +55,7 @@
 	import { Checkbox, Stack, Fieldset, Icon, Select } from 'sheodox-ui';
 	import VoteButtons from '$lib/VoteButtons.svelte';
 	import ThemeSlider from './ThemeSlider.svelte';
-	import { themePresets, findMatchingPreset } from './theme-presets';
+	import { themePresets, findMatchingPreset } from '$lib/theme-presets';
 
 	const { themeHue, themeSaturation, linkHue, upvoteHue, downvoteHue, colorScheme, pureTheme } = getSettingsContext();
 
