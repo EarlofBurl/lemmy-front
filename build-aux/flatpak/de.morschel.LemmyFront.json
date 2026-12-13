@@ -37,7 +37,8 @@
 			"sources": [
 				{
 					"type": "archive",
-					"path": "/tmp/lemmy-front-src.tar"
+					"path": "/tmp/lemmy-front-src.tar",
+					"strip-components": 0
 				}
 			]
 		}
