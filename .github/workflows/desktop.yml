@@ -7,6 +7,11 @@ on:
     tags: ['desktop-v*']
   workflow_dispatch:
 
+# the default GITHUB_TOKEN is read-only since the default permissions
+# restriction; creating a release needs contents:write
+permissions:
+  contents: write
+
 jobs:
   build-desktop:
     strategy:
