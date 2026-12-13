@@ -1,5 +1,5 @@
 {
-	"id": "de.morschel.LemmyFront",
+	"id": "de.earlofburl.LemmyFront",
 	"branch": "stable",
 	"runtime": "org.gnome.Platform",
 	"runtime-version": "50",
@@ -30,9 +30,9 @@
 				"npm ci --no-audit --no-fund",
 				"npx tauri build --no-bundle",
 				"install -Dm755 src-tauri/target/release/lemmy-front /app/bin/lemmy-front",
-				"install -Dm644 build-aux/flatpak/de.morschel.LemmyFront.desktop /app/share/applications/de.morschel.LemmyFront.desktop",
-				"install -Dm644 build-aux/flatpak/de.morschel.LemmyFront.metainfo.xml /app/share/metainfo/de.morschel.LemmyFront.metainfo.xml",
-				"install -Dm644 static/logo.svg /app/share/icons/hicolor/scalable/apps/de.morschel.LemmyFront.svg"
+				"install -Dm644 build-aux/flatpak/de.earlofburl.LemmyFront.desktop /app/share/applications/de.earlofburl.LemmyFront.desktop",
+				"install -Dm644 build-aux/flatpak/de.earlofburl.LemmyFront.metainfo.xml /app/share/metainfo/de.earlofburl.LemmyFront.metainfo.xml",
+				"install -Dm644 static/logo.svg /app/share/icons/hicolor/scalable/apps/de.earlofburl.LemmyFront.svg"
 			],
 			"sources": [
 				{
