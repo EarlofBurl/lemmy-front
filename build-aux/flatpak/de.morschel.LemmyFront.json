@@ -1,0 +1,49 @@
+{
+	"id": "de.morschel.LemmyFront",
+	"runtime": "org.gnome.Platform",
+	"runtime-version": "50",
+	"sdk": "org.gnome.Sdk",
+	"command": "lemmy-front",
+	"finish-args": [
+		"--share=network",
+		"--share=ipc",
+		"--socket=wayland",
+		"--socket=fallback-x11",
+		"--socket=pulseaudio",
+		"--device=dri",
+		"--talk-name=org.a11y.Bus"
+	],
+	"build-options": {
+		"build-args": ["--share=network"],
+		"sdk-extensions": [
+			"org.freedesktop.Sdk.Extension.rust-stable",
+			"org.freedesktop.Sdk.Extension.node22"
+		],
+		"append-path": "/usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin",
+		"env": {
+			"CARGO_HOME": "/run/build/lemmy-front/.cargo-home",
+			"npm_config_cache": "/run/build/lemmy-front/.npm-cache"
+		}
+	},
+	"modules": [
+		{
+			"name": "lemmy-front",
+			"buildsystem": "simple",
+			"build-commands": [
+				"npm ci --no-audit --no-fund",
+				"npm run build:desktop",
+				"cargo build --release --manifest-path src-tauri/Cargo.toml",
+				"install -Dm755 src-tauri/target/release/lemmy-front /app/bin/lemmy-front",
+				"install -Dm644 build-aux/flatpak/de.morschel.LemmyFront.desktop /app/share/applications/de.morschel.LemmyFront.desktop",
+				"install -Dm644 build-aux/flatpak/de.morschel.LemmyFront.metainfo.xml /app/share/metainfo/de.morschel.LemmyFront.metainfo.xml",
+				"install -Dm644 static/logo.svg /app/share/icons/hicolor/scalable/apps/de.morschel.LemmyFront.svg"
+			],
+			"sources": [
+				{
+					"type": "archive",
+					"path": "/tmp/lemmy-front-src.tar"
+				}
+			]
+		}
+	]
+}

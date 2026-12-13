@@ -1,7 +1,10 @@
 name: Desktop
 
-# builds the tauri desktop app for linux (AppImage, deb) and windows
-# (NSIS setup) and attaches them to a draft github release
+# builds the tauri desktop app for linux (deb + flatpak) and windows
+# (NSIS setup) and attaches them to a draft github release.
+# the flatpak is the recommended linux artifact: the AppImage approach was
+# dropped because bundled WebKitGTK from the build base fails to render
+# on modern distros (fedora 41+, newer wayland compositors).
 on:
   push:
     tags: ['desktop-v*']
@@ -41,5 +44,28 @@ jobs:
         with:
           tagName: desktop-v__VERSION__
           releaseName: 'lemmy-front desktop v__VERSION__'
-          releaseBody: 'Desktop builds: AppImage and .deb for Linux, NSIS setup for Windows.'
+          releaseBody: 'Desktop builds: .deb and Flatpak for Linux, NSIS setup for Windows.'
           releaseDraft: true
+
+  build-flatpak:
+    runs-on: ubuntu-22.04
+    needs: build-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - name: install flatpak + flatpak-builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder jq
+      - name: add flathub remote
+        run: flatpak --user remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+      - name: build flatpak
+        run: |
+          git archive --format=tar -o /tmp/lemmy-front-src.tar HEAD
+          flatpak-builder --user --install-deps-from=flathub --force-clean --repo=repo build-dir build-aux/flatpak/de.morschel.LemmyFront.json
+          flatpak build-bundle repo lemmy-front_x86_64.flatpak de.morschel.LemmyFront
+      - name: upload bundle to draft release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(jq -r '.version' src-tauri/tauri.conf.json)
+          gh release upload "desktop-v${VERSION}" lemmy-front_x86_64.flatpak

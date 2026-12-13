@@ -10,23 +10,13 @@
 		"frontendDist": "../build"
 	},
 	"app": {
-		"windows": [
-			{
-				"title": "lemmy-front",
-				"width": 1280,
-				"height": 800,
-				"minWidth": 800,
-				"minHeight": 500,
-				"useHttpsScheme": true
-			}
-		],
 		"security": {
 			"csp": "script-src 'self' 'unsafe-inline'; frame-src https:; style-src 'self' 'unsafe-inline'"
 		}
 	},
 	"bundle": {
 		"active": true,
-		"targets": ["deb", "appimage", "nsis"],
+		"targets": ["deb", "nsis"],
 		"icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
 		"category": "SocialNetwork",
 		"shortDescription": "Desktop app for a self-hosted Lemmy frontend",

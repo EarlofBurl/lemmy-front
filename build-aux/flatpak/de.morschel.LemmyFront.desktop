@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=lemmy-front
+GenericName=Lemmy Client
+Comment=A personal Lemmy frontend (fork of Alexandrite)
+Exec=lemmy-front
+Icon=de.morschel.LemmyFront
+Terminal=false
+Categories=Network;
+Keywords=Lemmy;Fediverse;Forum;
+StartupWMClass=lemmy-front

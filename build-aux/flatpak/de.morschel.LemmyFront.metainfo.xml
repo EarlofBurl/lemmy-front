@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>de.morschel.LemmyFront</id>
+  <name>lemmy-front</name>
+  <summary>A personal Lemmy frontend (fork of Alexandrite)</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-or-later</project_license>
+  <description>
+    <p>
+      lemmy-front is a self-hostable frontend for Lemmy instances. It is a fork
+      of Alexandrite with additional features: scroll-based read tracking,
+      timeline persistence, rich media embedding for video platforms, multiple
+      theme presets and a login gate for public deployments.
+    </p>
+  </description>
+  <launchable type="desktop-id">de.morschel.LemmyFront.desktop</launchable>
+  <url type="homepage">https://github.com/EarlofBurl/lemmy-front</url>
+  <url type="bugtracker">https://github.com/EarlofBurl/lemmy-front/issues</url>
+  <developer_name>EarlofBurl</developer_name>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.1" date="2026-12-13" />
+  </releases>
+</component>
