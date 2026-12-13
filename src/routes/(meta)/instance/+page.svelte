@@ -106,7 +106,7 @@
 	$: parseableInstance = parseableUrl(instance);
 	$: instanceNoProtocol = instance.replace(regUrlStart, '');
 
-	let instance = config.forcedInstance || 'lemmy.world',
+	let instance = config.forcedInstance || config.defaultInstance || 'lemmy.world',
 		username = '',
 		password = '',
 		totp_2fa_token = '';

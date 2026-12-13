@@ -6,8 +6,8 @@
 
 <Toasts />
 
-<Header slim={false} appName={config.siteName || 'Alexandrite'} href="/">
-	<Logo slot="logo" size="large" />
+<Header slim={true} appName={config.siteName || 'Alexandrite'} href="/">
+	<Logo slot="logo" />
 </Header>
 
 <slot />
