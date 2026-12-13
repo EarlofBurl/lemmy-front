@@ -11,15 +11,16 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { Layout, LinkTabList, Stack } from 'sheodox-ui';
+	import { instance } from '$lib/profiles/profiles';
 
 	$: tabs = [
 		{
 			title: 'General',
-			href: `/help`
+			href: `/${$instance}/help`
 		},
 		{
 			title: 'Hotkeys',
-			href: `/help/hotkeys`
+			href: `/${$instance}/help/hotkeys`
 		}
 	];
 
