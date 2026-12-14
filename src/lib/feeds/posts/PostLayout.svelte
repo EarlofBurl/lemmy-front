@@ -474,6 +474,15 @@
 			});
 		}
 
+		// don't offer blocking the instance this frontend is connected to
+		if (loggedIn && postView.community.instance_id !== $siteMeta.site_view.site.instance_id) {
+			options.push({
+				text: 'Block Instance',
+				click: blockInstance,
+				icon: 'circle-nodes'
+			});
+		}
+
 		if (loggedIn && isCommunityModerator) {
 			options.push({
 				text: 'Mod - ' + (postView.post.featured_community ? 'Unpin from community' : 'Pin to community'),
@@ -562,9 +571,7 @@
 		// copy the post's canonical url on its home instance, not this
 		// frontend's url — shared links must work for everyone, and this
 		// frontend may not even be publicly reachable
-		copyToClipboard(
-			postView.post.ap_id || `${location.origin}/${$profile.instance}/post/${postView.post.id}`
-		);
+		copyToClipboard(postView.post.ap_id || `${location.origin}/${$profile.instance}/post/${postView.post.id}`);
 		createAutoExpireToast({ message: 'Link copied to clipboard' });
 	}
 
@@ -580,6 +587,27 @@
 			block: true
 		});
 		cvStore.blockCommunity(postView.community.id);
+	}
+
+	async function blockInstance() {
+		const instanceDomain = new URL(postView.community.actor_id).host;
+
+		if (
+			!jwt ||
+			!confirm(
+				`Are you sure you want to block "${instanceDomain}"? Posts and comments from this instance will be hidden from your feeds.`
+			)
+		) {
+			return;
+		}
+		await client.blockInstance({
+			instance_id: postView.community.instance_id,
+			block: true
+		});
+		cvStore.blockInstance(postView.community.instance_id);
+		createAutoExpireToast({
+			message: `${instanceDomain} was blocked. You can undo this in Settings - Blocks.`
+		});
 	}
 
 	function onExpandToggle() {

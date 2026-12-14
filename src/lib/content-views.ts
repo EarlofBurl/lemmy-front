@@ -60,6 +60,7 @@ export interface ContentViewPost extends CV {
 	type: 'post';
 	view: PostView;
 	communityId: number;
+	instanceId: number;
 }
 export interface ContentViewPostReport extends CV {
 	type: 'post-report';
@@ -70,6 +71,7 @@ export interface ContentViewComment extends CV {
 	type: 'comment';
 	view: CommentView;
 	communityId: number;
+	instanceId: number;
 }
 
 export interface ContentViewCommentReport extends CV {
@@ -92,6 +94,7 @@ export interface ContentViewMention extends CV {
 	view: PersonMentionView;
 	read: boolean;
 	communityId: number;
+	instanceId: number;
 }
 
 export interface ContentViewReply extends CV {
@@ -99,6 +102,7 @@ export interface ContentViewReply extends CV {
 	view: CommentReplyView;
 	read: boolean;
 	communityId: number;
+	instanceId: number;
 }
 
 export interface ContentViewMessage extends CV {
@@ -144,7 +148,8 @@ export const postViewToContentView = (view: PostView): ContentViewPost => {
 		id: view.post.id,
 		score: view.counts.score,
 		published: view.post.published,
-		communityId: view.community.id
+		communityId: view.community.id,
+		instanceId: view.community.instance_id
 	};
 };
 
@@ -165,7 +170,8 @@ export const commentViewToContentView = (view: CommentView): ContentViewComment 
 		id: view.comment.id,
 		score: view.counts.score,
 		published: view.comment.published,
-		communityId: view.community.id
+		communityId: view.community.id,
+		instanceId: view.community.instance_id
 	};
 };
 
@@ -207,6 +213,7 @@ export const mentionViewToContentView = (view: PersonMentionView): ContentViewMe
 		score: 0,
 		published: view.person_mention.published,
 		communityId: view.community.id,
+		instanceId: view.community.instance_id,
 		read: view.person_mention.read
 	};
 };
@@ -219,6 +226,7 @@ export const replyViewToContentView = (view: CommentReplyView): ContentViewReply
 		score: 0,
 		published: view.comment_reply.published,
 		communityId: view.community.id,
+		instanceId: view.community.instance_id,
 		read: view.comment_reply.read
 	};
 };
@@ -248,6 +256,7 @@ export interface ContentViewStore {
 	updateView: (newView: ContentView) => void;
 	updateViews: (updateFn: (views: ContentView[]) => ContentView[]) => void;
 	blockCommunity: (communityId: number) => void;
+	blockInstance: (instanceId: number) => void;
 }
 
 export const createContentViewStore = (): ContentViewStore => {
@@ -257,6 +266,12 @@ export const createContentViewStore = (): ContentViewStore => {
 		// filter out anything from the blocked community
 		store.update((views) =>
 			views.filter((view) => (view.type !== 'post' && view.type !== 'comment') || view.communityId !== communityId)
+		);
+	};
+	const blockInstance = (instanceId: number) => {
+		// filter out anything from the blocked instance
+		store.update((views) =>
+			views.filter((view) => (view.type !== 'post' && view.type !== 'comment') || view.instanceId !== instanceId)
 		);
 	};
 	const updateView = (view: ContentView) => {
@@ -290,7 +305,8 @@ export const createContentViewStore = (): ContentViewStore => {
 		prepend,
 		updateView,
 		updateViews,
-		blockCommunity
+		blockCommunity,
+		blockInstance
 	};
 };
 

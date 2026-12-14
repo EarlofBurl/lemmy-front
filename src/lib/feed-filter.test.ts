@@ -12,7 +12,15 @@ function fakePostView(overrides: Partial<PostView['post']> & { community?: strin
 }
 
 function fakeCV(pv: PostView): ContentView {
-	return { type: 'post', id: pv.post.id, score: 0, published: '', communityId: 1, view: pv } as ContentViewPost;
+	return {
+		type: 'post',
+		id: pv.post.id,
+		score: 0,
+		published: '',
+		communityId: 1,
+		instanceId: 1,
+		view: pv
+	} as ContentViewPost;
 }
 
 describe('parseFilterKeywords', () => {
