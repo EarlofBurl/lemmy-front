@@ -7,6 +7,8 @@
 
 Alexandrite is a beautiful desktop-first alternative frontend for Lemmy, a social link aggregator and discussion forum for the [Fediverse](https://simple.wikipedia.org/wiki/Fediverse). This fork keeps its look and feel, and adds the reading flow, media embedding and self-hosting bits I missed — see [below](#what-this-fork-changes). The upstream project does all the heavy lifting; if you like Alexandrite, consider [supporting its author](https://www.buymeacoffee.com/sheodox).
 
+This fork was developed with AI assistance — the usage is declared per process in [AI-DECLARATION.md](AI-DECLARATION.md), following the [AI-DECLARATION.md standard](https://ai-declaration.md/).
+
 ## What this fork changes
 
 ### Reading & navigation
