@@ -164,7 +164,19 @@ Prebuilt bundles are attached to the [GitHub releases](https://github.com/Earlof
 ### Build it yourself
 
 - **Windows**: `npm ci && npx tauri build` — needs the Rust MSVC toolchain and the Visual Studio Build Tools (VCTools workload).
-- **Linux (Flatpak)**: `flatpak-builder --user --install-deps-from=flathub --repo=repo build-dir build-aux/flatpak/de.earlofburl.LemmyFront.json`, plus the `node22` and `rust-stable` SDK extensions — see the [Desktop workflow](.github/workflows/desktop.yml) for the full sequence.
+- **Linux (Flatpak)**: the manifest builds from a source tarball at `/tmp/lemmy-front-src.tar` — **create it fresh from your working tree before every build** (a stale tarball silently builds old code), then run the builder:
+  ```bash
+  tar -cf /tmp/lemmy-front-src.tar \
+    --exclude=./node_modules --exclude=./.git --exclude=./.svelte-kit \
+    --exclude=./build --exclude=./src-tauri/target \
+    -C . .
+  flatpak run org.flatpak.Builder --user --install-deps-from=flathub \
+    --force-clean --state-dir=/tmp/.flatpak-builder \
+    --repo=/tmp/lf-repo /tmp/lf-build \
+    build-aux/flatpak/de.earlofburl.LemmyFront.json
+  flatpak build-bundle /tmp/lf-repo lemmy-front_x86_64.flatpak de.earlofburl.LemmyFront stable
+  ```
+  Verify the built version via the metainfo before shipping: `grep -o 'version="[^"]*"' /tmp/lf-build/files/share/metainfo/de.earlofburl.LemmyFront.metainfo.xml | head -1`
 - **Local development**: `npx tauri dev` starts the app with the Vite dev server; `npm run desktop` wraps `tauri build`.
 
 Releases: pushing a tag `desktop-v*` triggers the [Desktop workflow](.github/workflows/desktop.yml), which builds the Windows NSIS setup and a `.deb` and uploads them to a draft GitHub release. The Flatpak bundle is built locally with `org.flatpak.Builder` (see above) and attached to the release by hand — the CI’s old flatpak-builder trips over its rofiles-fuse setup during `npm ci`. First-party icons are generated from the fork logo in `src-tauri/icons/`.
