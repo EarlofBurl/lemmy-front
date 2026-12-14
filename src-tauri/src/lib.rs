@@ -12,6 +12,11 @@ pub fn run() {
 				.inner_size(1280.0, 800.0)
 				.min_inner_size(800.0, 500.0)
 				.use_https_scheme(true)
+				// borderless: the app draws its own titlebar (WindowControls +
+				// drag region) so the window has working close/minimize/maximize
+				// on wayland compositors that don't do server-side decorations
+				// (niri, gnome)
+				.decorations(false)
 				.build()?;
 			Ok(())
 		})

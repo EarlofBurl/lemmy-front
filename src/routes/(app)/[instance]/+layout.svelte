@@ -68,6 +68,7 @@
 			text="Toggle sidebar"
 		/>
 		<LogButton on:click={() => console.log(data)} text="Log Layout Data" small={false} />
+		<WindowControls />
 	</div>
 </Header>
 
@@ -121,6 +122,7 @@
 	import IconButton from '$lib/IconButton.svelte';
 	import { setSettingsContext } from '$lib/settings-context';
 	import HeaderUserMenu from './HeaderUserMenu.svelte';
+	import WindowControls from '$lib/WindowControls.svelte';
 	import { localStorageBackedStore } from '$lib/utils';
 	import { AlexandriteSettingsDefaults } from '$lib/settings-context';
 	import {
