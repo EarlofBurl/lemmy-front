@@ -63,17 +63,11 @@ Alexandrite and this fork are licensed under the **GNU Affero General Public Lic
 
 ## Deployment
 
-Everything runs in Docker; `git clone` + `docker build` is all it takes. The app image listens on `PORT` (default 3000) inside the container and does **not** do TLS — put your own reverse proxy (nginx, NPM, Caddy, Traefik, …) in front of it for HTTPS.
+Everything runs in Docker. The fastest path is the **prebuilt image** on the GitHub Container Registry — `git clone` + `docker build` works too. The app image listens on `PORT` (default 3000) inside the container and does **not** do TLS — put your own reverse proxy (nginx, NPM, Caddy, Traefik, …) in front of it for HTTPS.
 
-### 1. Build the app image
+### 1a. Quick start with the prebuilt image
 
-```bash
-git clone git@github.com:EarlofBurl/lemmy-front.git
-cd lemmy-front
-docker build -t lemmy-front:latest .
-```
-
-### 2a. Run without auth gate
+Every GitHub release automatically builds and publishes the image to GHCR (multi-arch: `linux/amd64` and `linux/arm64`) — no clone, no build, healthcheck included:
 
 ```bash
 docker run -d --name lemmy-front --restart unless-stopped \
@@ -81,14 +75,23 @@ docker run -d --name lemmy-front --restart unless-stopped \
   -e HOST=0.0.0.0 \
   -e PORT=3000 \
   -e ALEXANDRITE_DEFAULT_INSTANCE=lemmy.world \
-  -e ALEXANDRITE_FORCE_INSTANCE=lemmy.world \
   -e ALEXANDRITE_SITE_NAME=Lemmy \
-  lemmy-front:latest
+  ghcr.io/earlofburl/lemmy-front:latest
 ```
 
-Point your reverse proxy at `http://<host>:8536/`. Note that `ALEXANDRITE_FORCE_INSTANCE` expects the **Lemmy** host name, not the host name of this deployment.
+`latest` tracks the newest release. Pin an exact one with the release tag, e.g. `ghcr.io/earlofburl/lemmy-front:desktop-v0.1.3`. Leave out `ALEXANDRITE_SITE_NAME` to keep the default branding, and add `ALEXANDRITE_FORCE_INSTANCE=lemmy.world` if you want to lock the app to a single instance.
 
-### 2b. Run with auth gate (recommended for public deployments)
+### 1b. Or: build the image yourself
+
+```bash
+git clone git@github.com:EarlofBurl/lemmy-front.git
+cd lemmy-front
+docker build -t lemmy-front:latest .
+```
+
+If you build your own image, use `lemmy-front:latest` where the examples say `ghcr.io/earlofburl/lemmy-front:latest`.
+
+### 2. Run with the auth gate (recommended for public deployments)
 
 Build the proxy and put it in front of the app:
 
