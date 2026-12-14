@@ -17,6 +17,7 @@
 	import mdi_container from 'markdown-it-container';
 	import mdi_ruby from 'markdown-it-ruby';
 	import type Token from 'markdown-it/lib/token';
+	import type Renderer from 'markdown-it/lib/renderer';
 	import './markdown.scss';
 	import { instance } from './profiles/profiles';
 	import { safeUrl } from './utils';
@@ -149,13 +150,32 @@
 
 			return defaultRender(token, idx, options, env, self);
 		};
+
+		// Lemmy sends custom emojis as images titled `emoji name`, tag them so
+		// they can render at text height instead of image height
+		const defaultImageRender =
+			md.renderer.rules.image ||
+			function (tokens: Token[], idx: number, options: Options, _env: unknown, self: Renderer) {
+				return self.renderToken(tokens, idx, options);
+			};
+
+		md.renderer.rules.image = function (tokens: Token[], idx: number, options: Options, env, self: Renderer) {
+			const token = tokens[idx];
+			const title = token.attrGet('title');
+
+			if (title?.split(/ (.*)/, 2)?.at(0) === 'emoji') {
+				token.attrSet('class', 'custom-emoji');
+			}
+
+			return defaultImageRender(tokens, idx, options, env, self);
+		};
 	}
 
 	$: rendered = noImages ? noImageRender.render(md) : fullRender.render(md);
 
 	function toggleFullSize(e: MouseEvent) {
 		const target = e.target as HTMLElement;
-		if (target.tagName.toLowerCase() === 'img') {
+		if (target.tagName.toLowerCase() === 'img' && !target.classList.contains('custom-emoji')) {
 			target.classList.toggle('show-full');
 		}
 	}

@@ -1,6 +1,6 @@
 <style lang="scss">
 	article {
-		width: 50rem;
+		width: var(--card-max-width, 50rem);
 		max-width: 100%;
 		margin: 0 auto;
 		position: relative;

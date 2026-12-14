@@ -207,14 +207,10 @@
 			'post-filter-keywords',
 			AlexandriteSettingsDefaults.postFilterKeywords
 		),
-		markReadOnScroll = localStorageBackedStore(
-			'mark-read-on-scroll',
-			AlexandriteSettingsDefaults.markReadOnScroll
-		),
-		markReadOnOpen = localStorageBackedStore(
-			'mark-read-on-open',
-			AlexandriteSettingsDefaults.markReadOnOpen
-		);
+		markReadOnScroll = localStorageBackedStore('mark-read-on-scroll', AlexandriteSettingsDefaults.markReadOnScroll),
+		markReadOnOpen = localStorageBackedStore('mark-read-on-open', AlexandriteSettingsDefaults.markReadOnOpen),
+		cardWidth = localStorageBackedStore('card-width', AlexandriteSettingsDefaults.cardWidth),
+		fontScale = localStorageBackedStore('font-scale', AlexandriteSettingsDefaults.fontScale);
 
 	async function checkUnread() {
 		if (!jwt) {
@@ -298,8 +294,39 @@
 		showModlogWarningModerated,
 		postFilterKeywords,
 		markReadOnScroll,
-		markReadOnOpen
+		markReadOnOpen,
+		cardWidth,
+		fontScale
 	});
+
+	// the base px values of sheodox-ui's font sizes, re-declared here scaled by
+	// the user's text size setting (the originals are px, so they can't be
+	// scaled by changing the root font size)
+	const sheodoxFontSizes: [string, number][] = [
+		['--sx-font-size-1', 10],
+		['--sx-font-size-2', 12],
+		['--sx-font-size-3', 14],
+		['--sx-font-size-4', 16],
+		['--sx-font-size-5', 18],
+		['--sx-font-size-6', 20],
+		['--sx-font-size-7', 24],
+		['--sx-font-size-8', 30],
+		['--sx-font-size-9', 36],
+		['--sx-font-size-10', 48],
+		['--sx-font-size-11', 60],
+		['--sx-font-size-12', 72]
+	];
+
+	function applyDensitySettings(cardWidth: number, fontScale: number) {
+		cssVariables.update((vars) => ({
+			...vars,
+			'--card-max-width': `${cardWidth}rem`,
+			'--font-scale': `${fontScale / 100}`,
+			...Object.fromEntries(sheodoxFontSizes.map(([name, px]) => [name, `calc(${px}px * var(--font-scale, 1))`]))
+		}));
+	}
+
+	$: applyDensitySettings($cardWidth, $fontScale);
 
 	$: instanceText = $profile.username ? `${$profile.username}@${$profile.instance}` : $profile.instance;
 

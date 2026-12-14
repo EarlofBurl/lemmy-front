@@ -108,6 +108,10 @@ export interface AlexandriteSettings {
 	markReadOnScroll: boolean;
 	// mark posts as read when you open them
 	markReadOnOpen: boolean;
+	// max width of cards in the card post layout, in rem
+	cardWidth: number;
+	// app-wide text scale in percent, 100 is the default size
+	fontScale: number;
 }
 
 const probablyMobile = window.innerWidth < 800;
@@ -137,7 +141,9 @@ export const AlexandriteSettingsDefaults: AlexandriteSettings = {
 	showModlogWarningModerated: true,
 	postFilterKeywords: '',
 	markReadOnScroll: true,
-	markReadOnOpen: true
+	markReadOnOpen: true,
+	cardWidth: 50,
+	fontScale: 100
 };
 
 export type AlexandriteSettingsStores = {

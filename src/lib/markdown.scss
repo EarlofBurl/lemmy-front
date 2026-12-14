@@ -11,6 +11,14 @@
 		object-fit: contain;
 		cursor: zoom-in;
 	}
+	// Lemmy custom emojis, class is added by the image renderer in Markdown.svelte
+	img.custom-emoji {
+		display: inline-block;
+		max-height: 1.75em;
+		width: auto;
+		vertical-align: text-bottom;
+		cursor: default;
+	}
 
 	code {
 		word-wrap: break-word;

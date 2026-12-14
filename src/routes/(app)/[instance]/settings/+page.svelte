@@ -1,3 +1,11 @@
+<style>
+	.filter-hint {
+		margin: 0;
+		color: var(--sx-gray-transparent-lighter-text);
+		font-size: var(--sx-font-size-2);
+	}
+</style>
+
 <Stack dir="c" gap={4} align="start">
 	<div class="mx-2 f-column gap-1">
 		<Checkbox bind:checked={$navSidebarDocked} on:change={onSidebarDockChange}>Keep navigation sidebar open</Checkbox>
@@ -12,14 +20,17 @@
 			>
 		{/if}
 	</div>
+	<Fieldset legend="Text Size">
+		<ThemeSlider label="Text size (%)" min={75} max={125} step={5} bind:value={$fontScale} />
+	</Fieldset>
 	<div class="mx-2 f-column gap-1">
 		<label for="post-filter-keywords" class="fw-bold"
 			>Hide posts matching these keywords (one per line, <code>/regex/</code> allowed; matches title, url, community, author)</label
 		>
 		<textarea id="post-filter-keywords" rows="4" bind:value={$postFilterKeywords}></textarea>
 		<p class="filter-hint">
-			Examples: <code>meme</code> hides every post containing "meme", <code>/politik/i</code> hides
-			case-insensitive matches. The list is empty by default, only lines you type here filter anything.
+			Examples: <code>meme</code> hides every post containing "meme", <code>/politik/i</code> hides case-insensitive matches.
+			The list is empty by default, only lines you type here filter anything.
 		</p>
 	</div>
 	<div class="f-row gap-4 f-wrap align-items-start">
@@ -31,21 +42,14 @@
 	<CommentDefaultSortSettings />
 </Stack>
 
-<style>
-	.filter-hint {
-		margin: 0;
-		color: var(--sx-gray-transparent-lighter-text);
-		font-size: var(--sx-font-size-2);
-	}
-</style>
-
 <script lang="ts">
 	import { getSettingsContext, NSFWHandlingOptions } from '$lib/settings-context';
-	import { Stack, Checkbox } from 'sheodox-ui';
+	import { Stack, Checkbox, Fieldset } from 'sheodox-ui';
 	import FeedLayoutSettings from '$lib/FeedLayoutSettings.svelte';
 	import DescriptiveToggles from '$lib/DescriptiveToggles.svelte';
 	import FeedPostLayoutSettings from './FeedPostLayoutSettings.svelte';
 	import ThemeSettings from './ThemeSettings.svelte';
+	import ThemeSlider from './ThemeSlider.svelte';
 	import CommentDefaultSortSettings from './CommentDefaultSortSettings.svelte';
 	import { getAppContext } from '$lib/app-context';
 
@@ -59,7 +63,8 @@
 		showRelativeDates,
 		postFilterKeywords,
 		markReadOnScroll,
-		markReadOnOpen
+		markReadOnOpen,
+		fontScale
 	} = getSettingsContext();
 
 	$: isModerator = !!$siteMeta.my_user?.moderates.length;

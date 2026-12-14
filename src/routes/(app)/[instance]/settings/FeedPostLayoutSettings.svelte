@@ -7,6 +7,7 @@
 		<Fieldset legend="Card Settings">
 			<Checkbox bind:checked={$postCardLayoutLeftAlignedButtons}>Left-aligned vote buttons</Checkbox>
 			<Checkbox bind:checked={$postCardLayoutFrostedGlassBackground}>Frosted glass background</Checkbox>
+			<ThemeSlider label="Card width (rem)" min={30} max={70} step={1} bind:value={$cardWidth} />
 		</Fieldset>
 	{/if}
 </DescriptiveToggles>
@@ -15,11 +16,13 @@
 	import { Checkbox, Fieldset } from 'sheodox-ui';
 	import DescriptiveToggles from '$lib/DescriptiveToggles.svelte';
 	import { PostPreviewLayoutOptions, getSettingsContext } from '$lib/settings-context';
+	import ThemeSlider from './ThemeSlider.svelte';
 
 	const {
 		postPreviewLayout,
 		postListLayoutContentPreview,
 		postCardLayoutLeftAlignedButtons,
-		postCardLayoutFrostedGlassBackground
+		postCardLayoutFrostedGlassBackground,
+		cardWidth
 	} = getSettingsContext();
 </script>
