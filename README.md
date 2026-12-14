@@ -154,7 +154,7 @@ Prebuilt bundles are attached to the [GitHub releases](https://github.com/Earlof
 - **Linux (Flatpak)**: `flatpak-builder --user --install-deps-from=flathub --repo=repo build-dir build-aux/flatpak/de.earlofburl.LemmyFront.json`, plus the `node22` and `rust-stable` SDK extensions — see the [Desktop workflow](.github/workflows/desktop.yml) for the full sequence.
 - **Local development**: `npx tauri dev` starts the app with the Vite dev server; `npm run desktop` wraps `tauri build`.
 
-Releases: pushing a tag `desktop-v*` triggers the [Desktop workflow](.github/workflows/desktop.yml), which builds the Windows NSIS setup, the Linux Flatpak and a `.deb`, and uploads them to a draft GitHub release. First-party icons are generated from the fork logo in `src-tauri/icons/`.
+Releases: pushing a tag `desktop-v*` triggers the [Desktop workflow](.github/workflows/desktop.yml), which builds the Windows NSIS setup and a `.deb` and uploads them to a draft GitHub release. The Flatpak bundle is built locally with `org.flatpak.Builder` (see above) and attached to the release by hand — the CI’s old flatpak-builder trips over its rofiles-fuse setup during `npm ci`. First-party icons are generated from the fork logo in `src-tauri/icons/`.
 
 ## Development
 

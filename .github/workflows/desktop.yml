@@ -1,10 +1,12 @@
 name: Desktop
 
-# builds the tauri desktop app for linux (deb + flatpak) and windows
-# (NSIS setup) and attaches them to a draft github release.
-# the flatpak is the recommended linux artifact: the AppImage approach was
-# dropped because bundled WebKitGTK from the build base fails to render
-# on modern distros (fedora 41+, newer wayland compositors).
+# builds the tauri desktop app for linux (.deb) and windows (NSIS setup)
+# and attaches them to a draft github release.
+# the flatpak is NOT built here: the old flatpak-builder on ubuntu-22.04
+# fails during npm ci because of its rofiles-fuse build directory
+# ("not initialized, use flatpak build-init"). build it locally with
+# org.flatpak.Builder (see the README) and attach the bundle to the
+# release manually.
 on:
   push:
     tags: ['desktop-v*']
@@ -46,31 +48,3 @@ jobs:
           releaseName: 'lemmy-front desktop v__VERSION__'
           releaseBody: 'Desktop builds: .deb and Flatpak for Linux, NSIS setup for Windows.'
           releaseDraft: true
-
-  build-flatpak:
-    runs-on: ubuntu-22.04
-    needs: build-desktop
-    steps:
-      - uses: actions/checkout@v4
-      - name: install flatpak + flatpak-builder
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder jq
-      - name: add flathub remote
-        run: flatpak --user remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-      - name: install sdk extensions
-        run: |
-          flatpak install --user --noninteractive flathub \
-            org.freedesktop.Sdk.Extension.node22//26.08 \
-            org.freedesktop.Sdk.Extension.rust-stable//26.08
-      - name: build flatpak
-        run: |
-          git archive --format=tar -o /tmp/lemmy-front-src.tar HEAD
-          flatpak-builder --user --install-deps-from=flathub --force-clean --repo=repo build-dir build-aux/flatpak/de.earlofburl.LemmyFront.json
-          flatpak build-bundle repo lemmy-front_x86_64.flatpak de.earlofburl.LemmyFront stable
-      - name: upload bundle to draft release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION=$(jq -r '.version' src-tauri/tauri.conf.json)
-          gh release upload "desktop-v${VERSION}" lemmy-front_x86_64.flatpak
