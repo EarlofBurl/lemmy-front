@@ -11,6 +11,32 @@
 	.root-layout-content {
 		margin-top: var(--app-header-height);
 	}
+	.header-center {
+		display: flex;
+		align-items: center;
+		gap: var(--sx-spacing-2);
+		width: 100%;
+	}
+	.header-search-form {
+		display: flex;
+		align-items: center;
+		gap: var(--sx-spacing-1);
+
+		:global(.input-group) {
+			flex: 1;
+		}
+	}
+	.header-search-type {
+		background: var(--sx-input-bg);
+		color: var(--sx-text-color);
+		border: none;
+		border-radius: 0.2rem;
+		padding: 0.55rem 0.6rem 0.55rem 0.5rem;
+		font-size: 0.9rem;
+		font-weight: 600;
+		cursor: pointer;
+		outline: none;
+	}
 </style>
 
 <Header
@@ -24,10 +50,24 @@
 	<div slot="logo" class="header-logo">
 		<Logo />
 	</div>
-	<div slot="headerCenter">
-		<form method="GET" action="/{$instance}/search" on:submit={onSearchSubmit}>
+	<div slot="headerCenter" class="header-center">
+		<form method="GET" action="/{$instance}/search" on:submit={onSearchSubmit} class="header-search-form">
+			<select
+				name="type"
+				class="header-search-type"
+				aria-label="Search type"
+				title="What to search for"
+				bind:value={$headerSearchType}
+			>
+				{#each SearchTypeOptions as opt}
+					<option value={opt.value}>{opt.label}</option>
+				{/each}
+			</select>
 			<Search name="q" placeholder="Search" bind:value={headerSearchText} />
 		</form>
+		{#if $profile.loggedIn}
+			<HeaderCreateMenu />
+		{/if}
 	</div>
 	<div slot="headerEnd" class="f-row align-items-center">
 		{#if data.loggedIn}
@@ -58,9 +98,6 @@
 			{instanceText}
 		</span>
 
-		{#if $profile.loggedIn}
-			<HeaderCreateMenu />
-		{/if}
 		<HeaderUserMenu on:accounts={() => (showAccountsSelector = true)} />
 		<IconButton
 			icon={$sidebarVisible ? 'angles-right' : 'angles-left'}
@@ -124,6 +161,7 @@
 	import HeaderUserMenu from './HeaderUserMenu.svelte';
 	import WindowControls from '$lib/WindowControls.svelte';
 	import { localStorageBackedStore } from '$lib/utils';
+	import { SearchTypeOptions } from '$lib/feed-filters';
 	import { AlexandriteSettingsDefaults } from '$lib/settings-context';
 	import {
 		colorScheme,
@@ -156,6 +194,10 @@
 		showOverlayTimeout: ReturnType<typeof setTimeout>,
 		showAccountsSelector = false,
 		headerSearchText = '';
+
+	// the search type picked in the header search bar, persisted so the
+	// header keeps showing the type you usually search for
+	const headerSearchType = localStorageBackedStore('header-search-type', 'All');
 
 	$: isModerator = ($siteMeta.my_user?.moderates.length ?? 0) > 0;
 

@@ -1,6 +1,6 @@
 <NavDropdown showOpenIcon={false}>
-	<span slot="button">
-		<Icon icon="user-circle" />
+	<span slot="button" class="f-row align-items-center">
+		<Avatar src={avatar} icon="user-circle" size="2rem" />
 		<span class="sr-only">User Options</span>
 	</span>
 	<div slot="menu">
@@ -28,6 +28,8 @@
 
 <script lang="ts">
 	import { NavDropdown, Icon } from 'sheodox-ui';
+	import Avatar from '$lib/Avatar.svelte';
+	import { getAppContext } from '$lib/app-context';
 	import { instance, profile, profiles, switchToInstanceDefaultProfile } from '$lib/profiles/profiles';
 	import { createEventDispatcher } from 'svelte';
 	import { logout } from '$lib/settings/auth';
@@ -38,6 +40,10 @@
 		accounts: void;
 	}>();
 
+	const { siteMeta } = getAppContext();
+
+	// falls back to the user icon when logged out or when avatars are disabled
+	$: avatar = $siteMeta.my_user?.local_user_view.person.avatar;
 	$: loggedIn = $profile.loggedIn;
 	let links: {
 		as: string;
