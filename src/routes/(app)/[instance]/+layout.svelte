@@ -206,6 +206,14 @@
 		postFilterKeywords = localStorageBackedStore(
 			'post-filter-keywords',
 			AlexandriteSettingsDefaults.postFilterKeywords
+		),
+		markReadOnScroll = localStorageBackedStore(
+			'mark-read-on-scroll',
+			AlexandriteSettingsDefaults.markReadOnScroll
+		),
+		markReadOnOpen = localStorageBackedStore(
+			'mark-read-on-open',
+			AlexandriteSettingsDefaults.markReadOnOpen
 		);
 
 	async function checkUnread() {
@@ -288,7 +296,9 @@
 		commentDefaultSort,
 		showModlogWarning,
 		showModlogWarningModerated,
-		postFilterKeywords
+		postFilterKeywords,
+		markReadOnScroll,
+		markReadOnOpen
 	});
 
 	$: instanceText = $profile.username ? `${$profile.username}@${$profile.instance}` : $profile.instance;

@@ -14,6 +14,9 @@ import type { ContentViewStore } from '$lib/content-views';
 interface MarkReadOnScrollParams {
 	postView: PostView;
 	store: ContentViewStore;
+	// whether the user wants posts marked read by scrolling at all,
+	// from the "Mark posts as read when you scroll past them" setting
+	enabled: boolean;
 }
 
 // one observer per scroll container (root), shared by all posts in that feed
@@ -140,7 +143,7 @@ export function markReadOnScroll(el: HTMLElement, params: MarkReadOnScrollParams
 	const observe = (p: MarkReadOnScrollParams) => {
 		const postId = p.postView.post.id;
 		el.dataset.postId = String(postId);
-		if (isPostRead(postId, p.postView.read)) {
+		if (!p.enabled || isPostRead(postId, p.postView.read)) {
 			observer.unobserve(el);
 			return;
 		}

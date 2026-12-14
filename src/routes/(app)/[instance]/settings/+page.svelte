@@ -4,6 +4,8 @@
 		<Checkbox bind:checked={$loadImagesAsWebp}>Load images as <code>.webp</code></Checkbox>
 		<Checkbox bind:checked={$showModlogWarning}>Show modlog content warning</Checkbox>
 		<Checkbox bind:checked={$showRelativeDates}>Show relative dates</Checkbox>
+		<Checkbox bind:checked={$markReadOnScroll}>Mark posts as read when you scroll past them</Checkbox>
+		<Checkbox bind:checked={$markReadOnOpen}>Mark posts as read when you open them</Checkbox>
 		{#if isModerator}
 			<Checkbox bind:checked={$showModlogWarningModerated}
 				>Show modlog content warning (for communities you moderate)</Checkbox
@@ -44,7 +46,9 @@
 		showModlogWarning,
 		showModlogWarningModerated,
 		showRelativeDates,
-		postFilterKeywords
+		postFilterKeywords,
+		markReadOnScroll,
+		markReadOnOpen
 	} = getSettingsContext();
 
 	$: isModerator = !!$siteMeta.my_user?.moderates.length;

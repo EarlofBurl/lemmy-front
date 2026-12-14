@@ -179,6 +179,8 @@
 		submitOnHardEnter
 	} from './utils';
 	import { getSettingsContext } from './settings-context';
+	import { setPostRead } from './feeds/posts/scroll-read';
+	import { get } from 'svelte/store';
 	import { createEventDispatcher, onMount } from 'svelte';
 	import {
 		commentViewToContentView,
@@ -207,7 +209,7 @@
 	export let crossPosts: PostView[] | null = null;
 
 	const showNewCommentComposer = localStorageBackedStore('show-new-comment-composer', true);
-	const { nsfwImageHandling, commentDefaultSort } = getSettingsContext();
+	const { nsfwImageHandling, commentDefaultSort, markReadOnOpen } = getSettingsContext();
 	const { screenDimensions } = getAppContext();
 
 	let commentAPIs: CommentAPI[] | undefined;
@@ -553,14 +555,22 @@
 
 	onMount(async () => {
 		if (jwt) {
-			// getting the post has a side effect of marking it and its comments as read
+			// getting the post has a side effect of marking its comments as read;
+			// the post itself is only marked read if the user wants it to be
 			const res = await client.getPost({ id: postView.post.id }).then((res) => {
-				res.post_view.read = true;
-				res.post_view.unread_comments = 0;
+				if (get(markReadOnOpen)) {
+					res.post_view.read = true;
+					res.post_view.unread_comments = 0;
+				}
 				return res;
 			});
 			crossPosts = res.cross_posts;
 			postCVStore.updateView(postViewToContentView(res.post_view));
+
+			if (get(markReadOnOpen)) {
+				// mark it on the server as well so the read state persists
+				setPostRead(postView.post.id, true);
+			}
 		}
 	});
 

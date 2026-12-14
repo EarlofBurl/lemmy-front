@@ -104,6 +104,10 @@ export interface AlexandriteSettings {
 	showModlogWarningModerated: boolean;
 	// one keyword or /regex/ per line, matching posts are hidden from feeds
 	postFilterKeywords: string;
+	// mark posts as read when they have fully scrolled out of the viewport
+	markReadOnScroll: boolean;
+	// mark posts as read when you open them
+	markReadOnOpen: boolean;
 }
 
 const probablyMobile = window.innerWidth < 800;
@@ -131,7 +135,9 @@ export const AlexandriteSettingsDefaults: AlexandriteSettings = {
 	commentDefaultSort: 'Hot',
 	showModlogWarning: true,
 	showModlogWarningModerated: true,
-	postFilterKeywords: ''
+	postFilterKeywords: '',
+	markReadOnScroll: true,
+	markReadOnOpen: true
 };
 
 export type AlexandriteSettingsStores = {

@@ -60,7 +60,7 @@
 						{@const contentView = $cvStore[index]}
 						{@const lastOfList = index + 1 === $cvStore.length}
 						{#if contentView.type === 'post'}
-							<div use:markReadOnScroll={{ postView: contentView.view, store: cvStore }}>
+							<div use:markReadOnScroll={{ postView: contentView.view, store: cvStore, enabled: $markReadOnScrollSetting }}>
 								<PostLayout
 									postView={contentView.view}
 									on:overlay
@@ -118,7 +118,7 @@
 	export let selectedSort: string;
 
 	const cvStore = getContentViewStore();
-	const { postPreviewLayout } = getSettingsContext();
+	const { postPreviewLayout, markReadOnScroll: markReadOnScrollSetting } = getSettingsContext();
 	const { siteMeta } = getAppContext();
 	// which filters should be shown for this type of content
 	$: typeOptions = getTypeOptions(feedType);
