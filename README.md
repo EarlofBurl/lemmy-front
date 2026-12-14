@@ -9,6 +9,15 @@ Alexandrite is a beautiful desktop-first alternative frontend for Lemmy, a socia
 
 This fork was developed with AI assistance — the usage is declared per process in [AI-DECLARATION.md](AI-DECLARATION.md), following the [AI-DECLARATION.md standard](https://ai-declaration.md/).
 
+## Screenshots
+
+<p align="center">
+  <img src="screenshots/01.png" alt="lemmy-front screenshot 1" width="860" /><br /><br />
+  <img src="screenshots/02.png" alt="lemmy-front screenshot 2" width="860" /><br /><br />
+  <img src="screenshots/03.png" alt="lemmy-front screenshot 3" width="860" /><br /><br />
+  <img src="screenshots/04.png" alt="lemmy-front screenshot 4" width="860" />
+</p>
+
 ## What this fork changes
 
 ### Reading & navigation
