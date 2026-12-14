@@ -11,7 +11,7 @@ Alexandrite is a beautiful desktop-first alternative frontend for Lemmy, a socia
 
 ### Reading & navigation
 
-- **Scroll-read**: posts are marked as read when they fully leave the viewport (not while they scroll past). Read posts get a small eye icon in the vote row — no dimming — which toggles read/unread on click; the post menu also has a "mark as read/unread" action.
+- **Scroll-read**: posts are marked as read when they fully leave the viewport (not while they scroll past). Read posts get a small eye icon in the vote row — no dimming — which toggles read/unread on click; the post menu also has a "mark as read/unread" action. Marking on scroll and marking when opening a post can each be turned off separately in the settings.
 - **Timeline persistence**: feed contents and the exact scroll position are kept per URL. Going to the settings, opening a post and pressing back (or switching feeds) returns you to the same spot without the feed reloading. The refresh button deliberately bypasses the cache.
 - **Hide read posts only in your personal feed** (opt-in via settings). Community and user feeds always show read posts — you can't lose content there.
 - **Centered post overlay**: opening a post from the feed shows it as a centered overlay instead of a side column, so your attention doesn't bounce between columns.
@@ -31,6 +31,11 @@ Alexandrite is a beautiful desktop-first alternative frontend for Lemmy, a socia
 
 - **Keyword filter**: hide posts matching keywords or regular expressions from your feeds (settings → feed filter), e.g. to mute topics you're not interested in.
 - **Copy link** button on posts (copies the post URL to the clipboard).
+- **Theme presets**: ready-made palettes on top of the usual hue sliders — Gruvbox (dark & light), Solarized Light, Catppuccin Mocha and Sepia — each with a matching background color, applied consistently on every page including the login and instance picker.
+
+### Onboarding
+
+- **Instance picker with suggestions**: the login page has a searchable dropdown listing known Lemmy instances (daily-updated data from [lemmyverse.net](https://lemmyverse.net), sorted by user count) — type "world" and you'll find lemmy.world in an instant. Works everywhere the app isn't locked to one instance.
 
 ### Self-hosting extras
 
@@ -127,9 +132,29 @@ See [.env.example](.env.example) for the full list of app variables.
 
 ## Desktop app
 
-The repo contains a Tauri 2 desktop app (`src-tauri/`) that bundles the frontend as a fully static build (`npm run build:desktop`) and talks **directly** to your Lemmy instance's API — no self-hosted server or auth gate involved. Building the web app once via `docker` and installing the desktop app are both standalone options.
+The repo contains a Tauri 2 desktop app (`src-tauri/`) that bundles the frontend as a fully static build (`npm run build:desktop`) and talks **directly** to your Lemmy instance's API — no self-hosted server or auth gate involved. Building the web app via Docker and installing the desktop app are both standalone options.
 
-Releases: pushing a tag `desktop-v*` triggers the [Desktop workflow](.github/workflows/desktop.yml), which builds Linux (AppImage, `.deb`) and Windows (NSIS setup) bundles and uploads them to a draft GitHub release. First-party icons are generated from the fork logo in `src-tauri/icons/`.
+The window is borderless: the app draws its own window controls (minimize / maximize / close plus a header drag region), so the title bar looks and behaves identically everywhere — including Wayland compositors that don't do server-side decorations (niri, GNOME) and Windows.
+
+### Install
+
+Prebuilt bundles are attached to the [GitHub releases](https://github.com/EarlofBurl/lemmy-front/releases):
+
+- **Windows**: `lemmy-front_x.y.z_x64-setup.exe` — the NSIS installer.
+- **Linux (Flatpak)**: `lemmy-front_x86_64.flatpak` — install with
+  ```bash
+  flatpak install lemmy-front_x86_64.flatpak   # pulls the GNOME runtime from Flathub automatically
+  flatpak run de.earlofburl.LemmyFront
+  ```
+  Flatpak is the recommended Linux distribution: the GNOME 50 runtime ships a maintained WebKitGTK inside the sandbox, so the app runs out of the box on every distro with Flatpak. (A `.deb` is attached as well; the AppImage was dropped because it bundles the build system's WebKitGTK, which fails to render on modern distros.)
+
+### Build it yourself
+
+- **Windows**: `npm ci && npx tauri build` — needs the Rust MSVC toolchain and the Visual Studio Build Tools (VCTools workload).
+- **Linux (Flatpak)**: `flatpak-builder --user --install-deps-from=flathub --repo=repo build-dir build-aux/flatpak/de.earlofburl.LemmyFront.json`, plus the `node22` and `rust-stable` SDK extensions — see the [Desktop workflow](.github/workflows/desktop.yml) for the full sequence.
+- **Local development**: `npx tauri dev` starts the app with the Vite dev server; `npm run desktop` wraps `tauri build`.
+
+Releases: pushing a tag `desktop-v*` triggers the [Desktop workflow](.github/workflows/desktop.yml), which builds the Windows NSIS setup, the Linux Flatpak and a `.deb`, and uploads them to a draft GitHub release. First-party icons are generated from the fork logo in `src-tauri/icons/`.
 
 ## Development
 
