@@ -14,7 +14,8 @@
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
 		"build:desktop": "cross-env ALEXANDRITE_STATIC=true vite build",
-		"desktop": "tauri build"
+		"desktop": "tauri build",
+		"tauri": "tauri"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-auto": "^2.0.0",
