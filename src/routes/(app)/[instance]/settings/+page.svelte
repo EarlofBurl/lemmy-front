@@ -16,8 +16,11 @@
 		<label for="post-filter-keywords" class="fw-bold"
 			>Hide posts matching these keywords (one per line, <code>/regex/</code> allowed; matches title, url, community, author)</label
 		>
-		<textarea id="post-filter-keywords" rows="4" bind:value={$postFilterKeywords} placeholder={'meme\n/politik/i'}
-		></textarea>
+		<textarea id="post-filter-keywords" rows="4" bind:value={$postFilterKeywords}></textarea>
+		<p class="filter-hint">
+			Examples: <code>meme</code> hides every post containing "meme", <code>/politik/i</code> hides
+			case-insensitive matches. The list is empty by default, only lines you type here filter anything.
+		</p>
 	</div>
 	<div class="f-row gap-4 f-wrap align-items-start">
 		<ThemeSettings />
@@ -27,6 +30,14 @@
 	<FeedLayoutSettings />
 	<CommentDefaultSortSettings />
 </Stack>
+
+<style>
+	.filter-hint {
+		margin: 0;
+		color: var(--sx-gray-transparent-lighter-text);
+		font-size: var(--sx-font-size-2);
+	}
+</style>
 
 <script lang="ts">
 	import { getSettingsContext, NSFWHandlingOptions } from '$lib/settings-context';
