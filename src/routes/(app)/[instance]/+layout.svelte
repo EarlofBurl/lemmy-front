@@ -131,6 +131,7 @@
 
 	{#if showAccountsSelector}
 		<ProfileOverlay bind:visible={showAccountsSelector} />
+		<UpdateCheck />
 	{/if}
 </div>
 
@@ -162,6 +163,7 @@
 	import WindowControls from '$lib/WindowControls.svelte';
 	import { localStorageBackedStore } from '$lib/utils';
 	import { SearchTypeOptions } from '$lib/feed-filters';
+	import UpdateCheck from '$lib/UpdateCheck.svelte';
 	import { AlexandriteSettingsDefaults } from '$lib/settings-context';
 	import {
 		colorScheme,
