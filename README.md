@@ -5,7 +5,7 @@
 
 **lemmy-front** is a personal, self-hosted web UI for [Lemmy](https://join-lemmy.org/) — a **fork of [Alexandrite](https://github.com/sheodox/alexandrite)** by [sheodox](https://github.com/sheodox).
 
-Alexandrite is a beautiful desktop-first alternative frontend for Lemmy, a social link aggregator and discussion forum for the [Fediverse](https://simple.wikipedia.org/wiki/Fediverse). This fork keeps its look and feel, and adds the reading flow, media embedding and self-hosting bits I missed — see [below](#what-this-fork-changes). The upstream project does all the heavy lifting; if you like Alexandrite, consider [supporting its author](https://www.buymeacoffee.com/sheodox).
+Alexandrite is a beautiful desktop-first alternative frontend for Lemmy, a social link aggregator and discussion forum for the [Fediverse](https://simple.wikipedia.org/wiki/Fediverse). This fork keeps its look and feel, and adds the reading flow, media embedding and self-hosting bits I missed — see [below](#what-this-fork-changes). Upstream development has been quiet since early 2025, so this fork doubles as a maintained continuation of the Alexandrite experience on current Lemmy. The upstream project did all the heavy lifting; if you like Alexandrite, consider [supporting its author](https://www.buymeacoffee.com/sheodox).
 
 This fork was developed with AI assistance — the usage is declared per process in [AI-DECLARATION.md](AI-DECLARATION.md), following the [AI-DECLARATION.md standard](https://ai-declaration.md/).
 
@@ -28,12 +28,19 @@ This fork was developed with AI assistance — the usage is declared per process
   - direct video files (`.mp4`/`.webm`) play natively with controls, volume and picture-in-picture
 - **Sane playback behavior**: videos show a thumbnail facade first; the player starts muted when the video is fully in the viewport and pauses again when it scrolls out (keeping the position where the platform's player API allows it). At most one video plays at a time, and opening a post pauses the videos behind it.
 - **Images**: capped at reasonable heights in cards and the post view (like Reddit or PieFed), clicking opens a fullscreen lightbox with zoom & pan.
+- **Custom emojis**: instance emojis render at text height the way Lemmy's own UI shows them, instead of oversized images that blow up the layout.
 
 ### Feeds
 
 - **Keyword filter**: hide posts matching keywords or regular expressions from your feeds (settings → feed filter), e.g. to mute topics you're not interested in.
+- **Block instance from the post menu**: a shortcut upstream is missing — block a post's home instance right from the feed. Blocks are stored by the Lemmy server for your account, so its posts and comments disappear everywhere, including in other clients like mobile apps. Already-loaded feed contents vanish instantly; Settings → Blocks manages the list (user and community blocks live there too).
 - **Copy link** button on posts (copies the post URL to the clipboard).
 - **Theme presets**: ready-made palettes on top of the usual hue sliders — Gruvbox (dark & light), Solarized Light, Catppuccin Mocha and Sepia — each with a matching background color, applied consistently on every page including the login and instance picker.
+
+### Layout & readability
+
+- **Text size setting**: an app-wide text scale (75–125%) in the settings, scaling titles, post content and the interface uniformly through the app's CSS variables.
+- **Feed card width setting**: the card layout no longer has a fixed width — a slider (30–70rem) in the card settings lets you narrow the cards if images feel too dominant; narrower cards also tame tall images, similar to how Reddit's compact view reads.
 
 ### Onboarding
 
@@ -42,6 +49,7 @@ This fork was developed with AI assistance — the usage is declared per process
 ### Self-hosting extras
 
 - **Auth gate (login page in front of the app)**: a tiny, dependency-free reverse-auth proxy in [`proxy/`](proxy/) with a login page styled like Alexandrite, so bots and scrapers never reach the app or the Lemmy backend through your site — see [deployment](#deployment).
+- **Docker healthcheck**: the image includes a `/healthz` endpoint and a node-based `HEALTHCHECK` (the image ships no curl/wget), so `docker ps` and orchestrators like compose/Portainer show a meaningful health state out of the box. The image is also published to GHCR — every GitHub release triggers a multi-arch build of `ghcr.io/earlofburl/lemmy-front:latest`.
 - **Own branding**: the fork ships its own logo and favicon (a gradient badge with an upvote), replacing the upstream branding; the site name is configurable via `ALEXANDRITE_SITE_NAME`.
 
 ## License / license compliance
