@@ -164,6 +164,7 @@
 	import { localStorageBackedStore } from '$lib/utils';
 	import { SearchTypeOptions } from '$lib/feed-filters';
 	import UpdateCheck from '$lib/UpdateCheck.svelte';
+	import { notifyNewUnread } from '$lib/notifications';
 	import { AlexandriteSettingsDefaults } from '$lib/settings-context';
 	import {
 		colorScheme,
@@ -254,7 +255,11 @@
 		markReadOnScroll = localStorageBackedStore('mark-read-on-scroll', AlexandriteSettingsDefaults.markReadOnScroll),
 		markReadOnOpen = localStorageBackedStore('mark-read-on-open', AlexandriteSettingsDefaults.markReadOnOpen),
 		cardWidth = localStorageBackedStore('card-width', AlexandriteSettingsDefaults.cardWidth),
-		fontScale = localStorageBackedStore('font-scale', AlexandriteSettingsDefaults.fontScale);
+		fontScale = localStorageBackedStore('font-scale', AlexandriteSettingsDefaults.fontScale),
+		notificationsEnabled = localStorageBackedStore(
+			'notifications-enabled',
+			AlexandriteSettingsDefaults.notificationsEnabled
+		);
 
 	async function checkUnread() {
 		if (!jwt) {
@@ -263,7 +268,16 @@
 
 		const unread = await client.getUnreadCount();
 
-		$unreadCount = unread.replies + unread.mentions + unread.private_messages;
+		const total = unread.replies + unread.mentions + unread.private_messages;
+		$unreadCount = total;
+
+		if ($notificationsEnabled) {
+			notifyNewUnread(client, $profile.instance, {
+				replies: unread.replies,
+				mentions: unread.mentions,
+				pms: unread.private_messages
+			});
+		}
 	}
 
 	async function checkUnreadReports() {
@@ -340,7 +354,8 @@
 		markReadOnScroll,
 		markReadOnOpen,
 		cardWidth,
-		fontScale
+		fontScale,
+		notificationsEnabled
 	});
 
 	// the base px values of sheodox-ui's font sizes, re-declared here scaled by

@@ -112,6 +112,8 @@ export interface AlexandriteSettings {
 	cardWidth: number;
 	// app-wide text scale in percent, 100 is the default size
 	fontScale: number;
+	// OS notifications (desktop) / browser notifications (web) when unread items arrive
+	notificationsEnabled: boolean;
 }
 
 const probablyMobile = window.innerWidth < 800;
@@ -143,7 +145,8 @@ export const AlexandriteSettingsDefaults: AlexandriteSettings = {
 	markReadOnScroll: true,
 	markReadOnOpen: true,
 	cardWidth: 50,
-	fontScale: 100
+	fontScale: 100,
+	notificationsEnabled: true
 };
 
 export type AlexandriteSettingsStores = {
