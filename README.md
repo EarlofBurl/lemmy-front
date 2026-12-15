@@ -38,6 +38,7 @@ This fork was developed with AI assistance — the usage is declared per process
 - **Sane playback behavior**: videos show a thumbnail facade first; the player starts muted when the video is fully in the viewport and pauses again when it scrolls out (keeping the position where the platform's player API allows it). At most one video plays at a time, and opening a post pauses the videos behind it.
 - **Images**: capped at reasonable heights in cards and the post view (like Reddit or PieFed), clicking opens a fullscreen lightbox with zoom & pan.
 - **Custom emojis**: instance emojis render at text height the way Lemmy's own UI shows them, instead of oversized images that blow up the layout.
+- **Ordered lists keep their written numbers**: countdown lists (`10. 9. 8. …`) render as 10, 9, 8… instead of being renumbered ascending like plain CommonMark does.
 
 ### Feeds
 

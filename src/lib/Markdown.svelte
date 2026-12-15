@@ -169,6 +169,19 @@
 
 			return defaultImageRender(tokens, idx, options, env, self);
 		};
+
+		// keep the original numbers of ordered list items: the parser stores each
+		// item's marker number in token.info, and <li value="N"> makes the browser
+		// render it as-is — countdown lists ("10. 9. 8. …") stay 10..1 instead of
+		// being renumbered ascending from the first number
+		md.renderer.rules.list_item_open = function (tokens: Token[], idx: number, options: Options, env, self: Renderer) {
+			const token = tokens[idx];
+
+			if (token.info && /^\d+$/.test(token.info)) {
+				return `<li value="${token.info}">`;
+			}
+			return self.renderToken(tokens, idx, options);
+		};
 	}
 
 	$: rendered = noImages ? noImageRender.render(md) : fullRender.render(md);
