@@ -233,6 +233,7 @@
 	import ParentComment from './ParentComment.svelte';
 	import CommunityLink from '../CommunityLink.svelte';
 	import EllipsisText from '$lib/EllipsisText.svelte';
+	import { escapeNonSequentialListMarkers } from '$lib/markdown-utils';
 	import { getCommentContextId, nameAtInstance } from '../nav-utils';
 	import {
 		createStatefulForm,
@@ -374,8 +375,7 @@
 		// copy the comment's canonical url on its home instance, not this
 		// frontend's url — shared links must work for everyone
 		copyToClipboard(
-			contentView.view.comment.ap_id ||
-				`${location.origin}/${$profile.instance}/comment/${contentView.view.comment.id}`
+			contentView.view.comment.ap_id || `${location.origin}/${$profile.instance}/comment/${contentView.view.comment.id}`
 		);
 		createAutoExpireToast({ message: 'Link copied to clipboard' });
 	}
@@ -404,7 +404,7 @@
 		const parent_id = body.parentId ? Number(body.parentId) : undefined;
 
 		const res = await client.createComment({
-			content: body.content as string,
+			content: escapeNonSequentialListMarkers(body.content as string),
 			post_id: contentView.view.post.id,
 			parent_id,
 			language_id: body.languageId ? Number(body.languageId) : undefined
@@ -425,7 +425,7 @@
 		}
 
 		const res = await client.editComment({
-			content: body.content as string,
+			content: escapeNonSequentialListMarkers(body.content as string),
 			comment_id: Number(body.commentId),
 			language_id: body.languageId ? Number(body.languageId) : undefined
 		});

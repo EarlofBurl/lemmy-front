@@ -29,11 +29,7 @@
 
 <!-- keydown is just an extra convenience, not the only way to close the post -->
 <!-- svelte-ignore a11y-no-static-element-interactions -->
-<div
-	class="f-row post-page-root"
-	class:centered
-	on:keydown={onPostPageKeydown}
->
+<div class="f-row post-page-root" class:centered on:keydown={onPostPageKeydown}>
 	<!-- need tabindex to allow focusing with keyboard to scroll  -->
 	<!-- svelte-ignore a11y-no-noninteractive-tabindex -->
 	<div class="page-column page-column-post virtual-feed-scroll-container f-1" tabindex={0} use:focus>
@@ -165,6 +161,7 @@
 	import { Select, Search, Stack, Icon, Breadcrumbs, Accordion, focus } from 'sheodox-ui';
 	import PostLayout from './feeds/posts/PostLayout.svelte';
 	import CommentTree from '$lib/comments/CommentTree.svelte';
+	import { escapeNonSequentialListMarkers } from '$lib/markdown-utils';
 	import type { CommentSortType, CommentView, PostView } from 'lemmy-js-client';
 	import PostNavigationBar from './PostNavigationBar.svelte';
 	import { CommentSortOptions } from './feed-filters';
@@ -440,7 +437,7 @@
 			return;
 		}
 		const res = await client.createComment({
-			content: body.content as string,
+			content: escapeNonSequentialListMarkers(body.content as string),
 			post_id: postView.post.id,
 			language_id: body.languageId ? Number(body.languageId) : undefined
 		});

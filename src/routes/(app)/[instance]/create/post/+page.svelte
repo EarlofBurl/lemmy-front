@@ -26,6 +26,7 @@
 	import PostCompose from '$lib/PostCompose.svelte';
 	import { Breadcrumbs } from 'sheodox-ui';
 	import Title from '$lib/Title.svelte';
+	import { escapeNonSequentialListMarkers } from '$lib/markdown-utils';
 	import { createStatefulForm } from '$lib/utils.js';
 	import { goto } from '$app/navigation';
 	import { profile, instance } from '$lib/profiles/profiles';
@@ -62,7 +63,7 @@
 			honeypot,
 			community_id: Number(body.communityId),
 			name: title,
-			body: body.content as string,
+			body: escapeNonSequentialListMarkers(body.content as string),
 			url: (body.url as string) ? (body.url as string) : undefined,
 			nsfw: body.nsfw === 'on',
 			language_id: body.languageId ? Number(body.languageId) : undefined
