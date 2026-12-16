@@ -30,6 +30,9 @@ interface FeedDataQuery {
 	type?: string;
 	sort?: string;
 	listing?: string;
+	// force read posts into the response (used by the background read-state
+	// sync, which needs the read flags even when the feed hides read posts)
+	includeRead?: boolean;
 }
 
 export const loadFeedData = async (filters: FeedDataQuery): Promise<ApiFeedLoad> => {
@@ -51,7 +54,8 @@ export const loadFeedData = async (filters: FeedDataQuery): Promise<ApiFeedLoad>
 		typeSaved = selectedType === 'Saved',
 		// read posts are only hidden in the personal home feed, never in
 		// community or user profile feeds
-		showRead = filters.communityName || filters.username ? true : settings.show_read_posts;
+		showRead =
+			filters.includeRead === true || filters.communityName || filters.username ? true : settings.show_read_posts;
 
 	// can't filter posts by username, have to get them from a different api,
 	// but when filtering saved posts we just want to use the normal post query

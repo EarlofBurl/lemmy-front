@@ -166,6 +166,7 @@
 	import UpdateCheck from '$lib/UpdateCheck.svelte';
 	import { notifyNewUnread, consumePendingNotificationUrls } from '$lib/notifications';
 	import { checkScoreMilestones } from '$lib/milestones';
+	import { resyncReadStates } from '$lib/feeds/posts/scroll-read';
 	import { AlexandriteSettingsDefaults } from '$lib/settings-context';
 	import {
 		colorScheme,
@@ -313,6 +314,9 @@
 
 	function onWindowFocus() {
 		consumePendingNotifications();
+		// re-check read flags so posts marked read on another device while
+		// this tab was in the background show up as read
+		resyncReadStates();
 	}
 
 	function onSearchSubmit(e: Event) {

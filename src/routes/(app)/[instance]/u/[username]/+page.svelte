@@ -168,6 +168,7 @@
 	import { createContentViewStore } from '$lib/content-views';
 	import type { ContentViewComment, ContentViewPost, ContentView } from '$lib/content-views';
 	import { getCachedFeed, setCachedFeed, cachedFeedStart } from '$lib/feed-cache';
+	import { syncReadStatesForCachedFeed } from '$lib/feeds/posts/scroll-read';
 	import { filterContentViews } from '$lib/feed-filter';
 	import { get } from 'svelte/store';
 	import { onDestroy } from 'svelte';
@@ -244,6 +245,17 @@
 			loadingContentFailed = false;
 			const { startPage, loadedIds } = cachedFeedStart(cached.items);
 			loader = initFeed(data, startPage, loadedIds);
+			// refresh read flags in the background so posts marked read on
+			// another device show as read in the restored feed
+			syncReadStatesForCachedFeed(
+				{
+					type: data.query.type,
+					listing: data.query.listing,
+					sort: data.query.sort,
+					username: data.personUsername
+				},
+				cached.items
+			);
 			return;
 		}
 		loader = initFeed(data);
