@@ -164,7 +164,8 @@
 	import { localStorageBackedStore } from '$lib/utils';
 	import { SearchTypeOptions } from '$lib/feed-filters';
 	import UpdateCheck from '$lib/UpdateCheck.svelte';
-	import { notifyNewUnread } from '$lib/notifications';
+	import { notifyNewUnread, consumePendingNotificationUrls } from '$lib/notifications';
+	import { checkScoreMilestones } from '$lib/milestones';
 	import { AlexandriteSettingsDefaults } from '$lib/settings-context';
 	import {
 		colorScheme,
@@ -290,6 +291,30 @@
 		$unreadReportCount = unread.post_reports + unread.comment_reports;
 	}
 
+	async function checkMilestones() {
+		if (!jwt || !$notificationsEnabled || !$profile.username) {
+			return;
+		}
+
+		try {
+			await checkScoreMilestones(client, $profile.instance, $profile.username);
+		} catch {
+			// rate limited or offline — retried on the next poll
+		}
+	}
+
+	// open the post/comment a notification was about when the app gains focus
+	// (clicking an OS/browser notification focuses the window/tab)
+	function consumePendingNotifications() {
+		for (const url of consumePendingNotificationUrls()) {
+			goto(url);
+		}
+	}
+
+	function onWindowFocus() {
+		consumePendingNotifications();
+	}
+
 	function onSearchSubmit(e: Event) {
 		const communityReg = /^!([a-zA-Z0-9_]+@[\w-]+(\.[\w-]+)*(\.[a-z]+))$/g;
 
@@ -412,19 +437,29 @@
 		// if they want the sidebar to stay open, start with it open
 		$navSidebarOpen = $navSidebarDocked;
 
+		// clicking a notification focuses the window/tab — open whatever it pointed at
+		window.addEventListener('focus', onWindowFocus);
+
 		if (!jwt) {
 			return;
 		}
 
 		checkUnread();
 		checkUnreadReports();
+		checkMilestones();
+		consumePendingNotifications();
 
-		pollIntervals = [setInterval(checkUnread, unreadPollMS), setInterval(checkUnreadReports, unreadReportPollMS)];
+		pollIntervals = [
+			setInterval(checkUnread, unreadPollMS),
+			setInterval(checkUnreadReports, unreadReportPollMS),
+			setInterval(checkMilestones, unreadPollMS)
+		];
 	});
 
 	onDestroy(() => {
 		pollIntervals.forEach(clearInterval);
 		headerResizeObserver?.disconnect();
+		window.removeEventListener('focus', onWindowFocus);
 	});
 
 	function onHeaderTitleClick() {

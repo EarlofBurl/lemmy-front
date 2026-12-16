@@ -56,6 +56,11 @@ This fork was developed with AI assistance — the usage is declared per process
 
 - **Instance picker with suggestions**: the login page has a searchable dropdown listing known Lemmy instances (daily-updated data from [lemmyverse.net](https://lemmyverse.net), sorted by user count) — type "world" and you'll find lemmy.world in an instant. Works everywhere the app isn't locked to one instance.
 
+### Notifications
+
+- **Unread notifications**: browser/OS notifications for new replies, mentions and private messages (polled in the background), with a settings toggle, a permission prompt on first enable, a test button and a live status hint. Works in the web app and in the desktop apps.
+- **Score milestones**: when one of your own posts or comments reaches 5, 10, 50, 100 or 1000 upvotes, you get a notification — clicking it opens the post, or the comment in its post context. The first run only seeds a baseline so old highly-voted content doesn't fire a notification storm; only newly crossed milestones notify. Respects the same notifications toggle.
+
 ### Self-hosting extras
 
 - **Auth gate (login page in front of the app)**: a tiny, dependency-free reverse-auth proxy in [`proxy/`](proxy/) with a login page styled like Alexandrite, so bots and scrapers never reach the app or the Lemmy backend through your site — see [deployment](#deployment).

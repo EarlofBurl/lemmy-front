@@ -45,7 +45,35 @@ export async function sendNotification(title: string, body: string): Promise<voi
 	}
 
 	if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-		new Notification(title, { body });
+		const n = new Notification(title, { body });
+		// clicking the browser notification focuses this tab, where the
+		// queued url is consumed on the focus event
+		n.onclick = () => window.focus();
+	}
+}
+
+// urls queued by notifications, consumed on app start / window focus so a click
+// on a notification lands on the post/comment it was about
+const PENDING_URLS_KEY = 'pending-notification-urls';
+
+export function queueNotificationUrl(url: string): void {
+	try {
+		const raw = localStorage.getItem(PENDING_URLS_KEY);
+		const list: string[] = raw ? JSON.parse(raw) : [];
+		list.push(url);
+		localStorage.setItem(PENDING_URLS_KEY, JSON.stringify(list));
+	} catch {
+		// storage full/blocked — notification still shows, just without deep link
+	}
+}
+
+export function consumePendingNotificationUrls(): string[] {
+	try {
+		const raw = localStorage.getItem(PENDING_URLS_KEY);
+		localStorage.removeItem(PENDING_URLS_KEY);
+		return raw ? (JSON.parse(raw) as string[]) : [];
+	} catch {
+		return [];
 	}
 }
 
