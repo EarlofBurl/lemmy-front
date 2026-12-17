@@ -51,6 +51,7 @@
 		border-bottom: 1px solid var(--sx-gray-transparent-dark);
 	}
 	.notification-item {
+		align-items: flex-start;
 		border-bottom: 1px solid var(--sx-gray-transparent-dark);
 	}
 	.notification-item.unread {
@@ -76,6 +77,7 @@
 		background: var(--sx-orange-transparent, rgba(255, 140, 0, 0.12));
 	}
 	.notification-dismiss {
+		align-self: flex-start;
 		background: none;
 		border: none;
 		color: var(--sx-text-color);
