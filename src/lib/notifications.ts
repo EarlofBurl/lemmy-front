@@ -9,7 +9,7 @@ import type {
 	LemmyHttp,
 	PrivateMessagesResponse
 } from 'lemmy-js-client';
-import { derived } from 'svelte/store';
+import { derived, get } from 'svelte/store';
 import { localStorageBackedStore } from './utils';
 import { isTauri } from './tauri';
 
@@ -56,8 +56,37 @@ export function markInboxNotificationsRead(): void {
 	notificationList.update((l) => l.map((x) => (x.url?.endsWith('/inbox') && !x.read ? { ...x, read: true } : x)));
 }
 
-let lastNotifiedTotal = -1;
-let lastNotifiedInstance = '';
+/*
+ * Persisted per-instance baseline of the unread inbox count. Without it,
+ * every page reload would look like "the unread count grew" and re-fire the
+ * notification (and write a duplicate entry into the bell dropdown). With it,
+ * notifications only fire once per actual growth.
+ */
+const INBOX_BASELINE_KEY = 'inbox-unread-baseline';
+interface InboxBaseline {
+	instance: string;
+	total: number;
+}
+const inboxBaseline = localStorageBackedStore<InboxBaseline | null>(INBOX_BASELINE_KEY, null);
+
+export type InboxBaselineResult = 'seeded' | 'grew' | 'dropped' | 'same';
+
+export function updateInboxBaseline(instance: string, total: number): InboxBaselineResult {
+	const prev = get(inboxBaseline);
+	if (!prev || prev.instance !== instance) {
+		inboxBaseline.set({ instance, total });
+		return 'seeded';
+	}
+	if (total > prev.total) {
+		inboxBaseline.set({ instance, total });
+		return 'grew';
+	}
+	if (total < prev.total) {
+		inboxBaseline.set({ instance, total });
+		return 'dropped';
+	}
+	return 'same';
+}
 
 export async function requestNotificationPermission(): Promise<boolean> {
 	if (isTauri) {
@@ -148,26 +177,18 @@ function newestSnippet(
 	return newest ? `\n“${newest.text.replace(/\s+/g, ' ').slice(0, 100)}”` : '';
 }
 
-// called from the unread poll: notifies once per growth of the unread count
+// called from the unread poll when the persisted inbox baseline grew
+// (see updateInboxBaseline): summarizes the newest unread items into one
+// OS/browser notification
 export async function notifyNewUnread(client: LemmyHttp, instance: string, counts: UnreadCounts): Promise<void> {
 	if (!isTauri && typeof Notification === 'undefined') {
 		return;
 	}
 
 	const total = counts.replies + counts.mentions + counts.pms;
-
-	// the user read their inbox since the last poll, reset the baseline
-	if (instance !== lastNotifiedInstance) {
-		lastNotifiedInstance = instance;
-		lastNotifiedTotal = -1;
-	}
-	if (total < lastNotifiedTotal) {
-		lastNotifiedTotal = total;
-	}
-	if (total === 0 || total <= lastNotifiedTotal) {
+	if (total === 0) {
 		return;
 	}
-	lastNotifiedTotal = total;
 
 	// the in-app unread badge is already visible when the window is focused
 	if (isTauri) {

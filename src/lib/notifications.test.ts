@@ -6,7 +6,8 @@ import {
 	markInboxNotificationsRead,
 	markNotificationRead,
 	notificationList,
-	unreadNotificationCount
+	unreadNotificationCount,
+	updateInboxBaseline
 } from './notifications';
 
 describe('notification list', () => {
@@ -53,5 +54,26 @@ describe('notification list', () => {
 		}
 		expect(get(notificationList).length).toBe(100);
 		expect(get(notificationList)[0].title).toBe('n104');
+	});
+});
+
+describe('updateInboxBaseline', () => {
+	it('seeds on first run, then only reports actual changes', () => {
+		// fresh instance name => seeds
+		expect(updateInboxBaseline('a.example', 3)).toBe('seeded');
+		// unchanged count (e.g. after a page reload) => no re-trigger
+		expect(updateInboxBaseline('a.example', 3)).toBe('same');
+		// growth => notify once
+		expect(updateInboxBaseline('a.example', 5)).toBe('grew');
+		// same again (reload) => no re-trigger
+		expect(updateInboxBaseline('a.example', 5)).toBe('same');
+		// user read the inbox => dropped
+		expect(updateInboxBaseline('a.example', 1)).toBe('dropped');
+		expect(updateInboxBaseline('a.example', 1)).toBe('same');
+	});
+
+	it('seeds again when the instance changes', () => {
+		expect(updateInboxBaseline('b.example', 2)).toBe('seeded');
+		expect(updateInboxBaseline('b.example', 2)).toBe('same');
 	});
 });

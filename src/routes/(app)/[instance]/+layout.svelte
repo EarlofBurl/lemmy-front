@@ -261,6 +261,7 @@
 		markNotificationRead,
 		markAllNotificationsRead,
 		markInboxNotificationsRead,
+		updateInboxBaseline,
 		type AppNotification
 	} from '$lib/notifications';
 	import { checkScoreMilestones } from '$lib/milestones';
@@ -361,8 +362,6 @@
 			AlexandriteSettingsDefaults.notificationsEnabled
 		);
 
-	let lastInboxTotal = -1;
-
 	async function checkUnread() {
 		if (!jwt) {
 			return;
@@ -373,21 +372,26 @@
 		const total = unread.replies + unread.mentions + unread.private_messages;
 		$unreadCount = total;
 
-		// record inbox summaries in the notification list so the bell
-		// dropdown shows them; they auto-clear once the inbox is read
-		if (total > 0 && total > lastInboxTotal) {
+		// the baseline is persisted, so a page reload with an unchanged unread
+		// count does NOT re-fire the notification or add a dropdown entry;
+		// only actual growth does
+		const baselineResult = updateInboxBaseline($profile.instance, total);
+		if ((baselineResult === 'grew' || baselineResult === 'seeded') && total > 0) {
+			// replace previous inbox summaries, so there is at most one
+			// unread inbox entry in the dropdown at a time
+			markInboxNotificationsRead();
 			addNotification({
 				title: `${total} new on ${$profile.instance}`,
 				body: `${unread.replies} replies, ${unread.mentions} mentions, ${unread.private_messages} private messages`,
 				url: `/${$profile.instance}/inbox`
 			});
 		}
-		if (total < lastInboxTotal) {
+		if (baselineResult === 'dropped') {
+			// the user read their inbox since the last poll
 			markInboxNotificationsRead();
 		}
-		lastInboxTotal = total;
 
-		if ($notificationsEnabled) {
+		if ($notificationsEnabled && baselineResult === 'grew') {
 			notifyNewUnread(client, $profile.instance, {
 				replies: unread.replies,
 				mentions: unread.mentions,
