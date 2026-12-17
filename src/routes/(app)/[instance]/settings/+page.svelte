@@ -76,7 +76,8 @@
 	import CommentDefaultSortSettings from './CommentDefaultSortSettings.svelte';
 	import { getAppContext } from '$lib/app-context';
 	import { isTauri } from '$lib/tauri';
-	import { requestNotificationPermission, sendNotification } from '$lib/notifications';
+	import { requestNotificationPermission, sendNotification, addNotification } from '$lib/notifications';
+	import { profile } from '$lib/profiles/profiles';
 	import { onMount } from 'svelte';
 
 	const { navSidebarOpen, siteMeta } = getAppContext();
@@ -113,6 +114,17 @@
 			return;
 		}
 		await sendNotification('lemmy-front test', 'If you see this, notifications work.');
+		// also drop a sample entry into the bell dropdown so the dropdown
+		// itself (click, dismiss, mark all read) can be tested right away
+		addNotification({
+			title: 'Test notification',
+			body: 'This is a sample entry in the notifications dropdown. Click it to go to your profile, or dismiss it with the x.',
+			url: `/${$profile.instance}/u/${$profile.username}`,
+			community: $profile.instance,
+			kind: 'milestone',
+			key: `test:${Date.now()}`
+		});
+		createAutoExpireToast({ message: 'Test notification sent — check the bell dropdown in the header.' });
 	}
 
 	let notifPermission: 'granted' | 'denied' | 'default' | 'unknown' = 'unknown';
