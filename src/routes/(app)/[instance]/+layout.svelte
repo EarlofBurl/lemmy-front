@@ -326,7 +326,7 @@
 		consumePendingNotificationUrls,
 		notificationList,
 		unreadNotificationCount,
-		addNotification,
+		addInboxNotifications,
 		markNotificationRead,
 		markAllNotificationsRead,
 		markInboxNotificationsRead,
@@ -443,18 +443,14 @@
 		$unreadCount = total;
 
 		// the baseline is persisted, so a page reload with an unchanged unread
-		// count does NOT re-fire the notification or add a dropdown entry;
+		// count does NOT re-fire the notification or add dropdown entries;
 		// only actual growth does
 		const baselineResult = updateInboxBaseline($profile.instance, total);
 		if ((baselineResult === 'grew' || baselineResult === 'seeded') && total > 0) {
-			// replace previous inbox summaries, so there is at most one
-			// unread inbox entry in the dropdown at a time
+			// replace previous inbox entries, so old ones don't pile up;
+			// the newest unread items are added individually with details
 			markInboxNotificationsRead();
-			addNotification({
-				title: `${total} new on ${$profile.instance}`,
-				body: `${unread.replies} replies, ${unread.mentions} mentions, ${unread.private_messages} private messages`,
-				url: `/${$profile.instance}/inbox`
-			});
+			void addInboxNotifications(client, $profile.instance);
 		}
 		if (baselineResult === 'dropped') {
 			// the user read their inbox since the last poll

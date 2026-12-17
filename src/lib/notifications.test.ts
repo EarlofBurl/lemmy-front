@@ -26,7 +26,7 @@ describe('notification list', () => {
 	});
 
 	it('marks a single entry read', () => {
-		const n = addNotification({ title: 'a', body: 'b' });
+		const n = addNotification({ title: 'a', body: 'b' })!;
 		markNotificationRead(n.id);
 		expect(get(notificationList)[0].read).toBe(true);
 		expect(get(unreadNotificationCount)).toBe(0);
@@ -49,9 +49,19 @@ describe('notification list', () => {
 		expect(get(unreadNotificationCount)).toBe(1);
 	});
 
+	it('dedupes entries by key', () => {
+		addNotification({ title: 'a', body: 'b', key: 'inbox:comment:1' });
+		const again = addNotification({ title: 'a2', body: 'b2', key: 'inbox:comment:1' });
+		expect(again).toBeUndefined();
+		expect(get(notificationList).length).toBe(1);
+		// different key goes through
+		expect(addNotification({ title: 'c', body: 'd', key: 'inbox:comment:2' })).toBeDefined();
+		expect(get(notificationList).length).toBe(2);
+	});
+
 	it('dismiss removes the entry entirely', () => {
-		const a = addNotification({ title: 'a', body: 'b' });
-		const b = addNotification({ title: 'c', body: 'd' });
+		const a = addNotification({ title: 'a', body: 'b' })!;
+		const b = addNotification({ title: 'c', body: 'd' })!;
 		removeNotification(a.id);
 		const list = get(notificationList);
 		expect(list.map((n) => n.id)).toEqual([b.id]);

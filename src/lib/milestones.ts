@@ -100,7 +100,9 @@ export async function checkScoreMilestones(client: LemmyHttp, instance: string, 
 			body: `Your ${what} reached ${c.milestone} upvotes. ${snippet(text)}`,
 			url,
 			community: nameAtInstance(view.community),
-			image: isPost ? (view as PostView).post.thumbnail_url ?? undefined : undefined
+			image: isPost ? (view as PostView).post.thumbnail_url ?? undefined : undefined,
+			kind: 'milestone',
+			key: c.key
 		});
 		await sendNotification(`${c.milestone} upvotes!`, `Your ${what} reached ${c.milestone} upvotes. ${snippet(text)}`);
 	}

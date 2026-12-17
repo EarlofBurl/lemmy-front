@@ -11,6 +11,7 @@ import type {
 } from 'lemmy-js-client';
 import { derived, get } from 'svelte/store';
 import { localStorageBackedStore } from './utils';
+import { nameAtInstance } from './nav-utils';
 import { isTauri } from './tauri';
 
 /*
@@ -30,6 +31,11 @@ export interface AppNotification {
 	// milestone was reached in, and the post's thumbnail)
 	community?: string;
 	image?: string;
+	// what kind of notification this is; inbox entries auto-clear once the
+	// inbox is read
+	kind?: 'inbox' | 'milestone';
+	// dedupe key — an entry with the same key is never added twice
+	key?: string;
 }
 
 const NOTIFICATION_LIST_KEY = 'notification-list';
@@ -46,7 +52,13 @@ export function addNotification(n: {
 	url?: string;
 	community?: string;
 	image?: string;
-}): AppNotification {
+	kind?: 'inbox' | 'milestone';
+	key?: string;
+}): AppNotification | undefined {
+	// dedupe by key so re-polls/reloads never create duplicate entries
+	if (n.key && get(notificationList).some((x) => x.key === n.key)) {
+		return undefined;
+	}
 	const entry: AppNotification = { id: `${Date.now()}-${notifSeq++}`, ts: Date.now(), read: false, ...n };
 	notificationList.update((l) => [entry, ...l].slice(0, NOTIFICATION_LIST_MAX));
 	return entry;
@@ -65,10 +77,12 @@ export function markAllNotificationsRead(): void {
 	notificationList.update((l) => l.map((x) => (x.read ? x : { ...x, read: true })));
 }
 
-// inbox summaries are stale once the unread inbox count drops (the user read
+// inbox entries are stale once the unread inbox count drops (the user read
 // their inbox), so they don't count as unread notifications anymore
 export function markInboxNotificationsRead(): void {
-	notificationList.update((l) => l.map((x) => (x.url?.endsWith('/inbox') && !x.read ? { ...x, read: true } : x)));
+	notificationList.update((l) =>
+		l.map((x) => (x.kind === 'inbox' || x.url?.endsWith('/inbox') ? { ...x, read: true } : x))
+	);
 }
 
 /*
@@ -170,6 +184,72 @@ interface UnreadCounts {
 	replies: number;
 	mentions: number;
 	pms: number;
+}
+
+function snippetOf(text: string, max = 120): string {
+	const clean = text.replace(/\s+/g, ' ').trim();
+	return clean.length > max ? `${clean.slice(0, max)}…` : clean;
+}
+
+const INBOX_ITEM_LIMIT = 5;
+const INBOX_NOTIF_MAX = 8;
+
+// one dropdown entry per newest unread inbox item (reply / mention / PM) with
+// sender, community, post thumbnail, snippet and a deep link to the item
+export async function addInboxNotifications(client: LemmyHttp, instance: string): Promise<void> {
+	const [replies, mentions, pms] = await Promise.all([
+		client.getReplies({ unread_only: true, limit: INBOX_ITEM_LIMIT }).catch(() => null),
+		client.getPersonMentions({ unread_only: true, limit: INBOX_ITEM_LIMIT }).catch(() => null),
+		client.getPrivateMessages({ unread_only: true, limit: INBOX_ITEM_LIMIT }).catch(() => null)
+	]);
+
+	type Entry = { published: string; n: Parameters<typeof addNotification>[0] };
+	const entries: Entry[] = [];
+	for (const r of replies?.replies ?? []) {
+		entries.push({
+			published: r.comment.published,
+			n: {
+				title: `New reply from ${nameAtInstance(r.creator)}`,
+				body: snippetOf(r.comment.content),
+				url: `/${instance}/comment/${r.comment.id}`,
+				community: nameAtInstance(r.community),
+				image: r.post.thumbnail_url ?? undefined,
+				kind: 'inbox',
+				key: `inbox:comment:${r.comment.id}`
+			}
+		});
+	}
+	for (const m of mentions?.mentions ?? []) {
+		entries.push({
+			published: m.comment.published,
+			n: {
+				title: `New mention from ${nameAtInstance(m.creator)}`,
+				body: snippetOf(m.comment.content),
+				url: `/${instance}/comment/${m.comment.id}`,
+				community: nameAtInstance(m.community),
+				image: m.post.thumbnail_url ?? undefined,
+				kind: 'inbox',
+				key: `inbox:comment:${m.comment.id}`
+			}
+		});
+	}
+	for (const p of pms?.private_messages ?? []) {
+		entries.push({
+			published: p.private_message.published,
+			n: {
+				title: `New private message from ${nameAtInstance(p.creator)}`,
+				body: snippetOf(p.private_message.content),
+				url: `/${instance}/message/${p.creator.id}`,
+				kind: 'inbox',
+				key: `inbox:pm:${p.private_message.id}`
+			}
+		});
+	}
+
+	entries.sort((a, b) => b.published.localeCompare(a.published));
+	for (const e of entries.slice(0, INBOX_NOTIF_MAX)) {
+		addNotification(e.n);
+	}
 }
 
 function newestSnippet(
