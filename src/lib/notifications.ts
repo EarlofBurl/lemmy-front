@@ -9,7 +9,52 @@ import type {
 	LemmyHttp,
 	PrivateMessagesResponse
 } from 'lemmy-js-client';
+import { derived } from 'svelte/store';
+import { localStorageBackedStore } from './utils';
 import { isTauri } from './tauri';
+
+/*
+ * In-app notification list (the bell dropdown in the header), persisted to
+ * localStorage so it survives reloads. OS/browser notifications and this
+ * list share the same sources: new unread inbox items and score milestones
+ * on your own posts/comments. Clicking an entry opens its url.
+ */
+export interface AppNotification {
+	id: string;
+	ts: number;
+	title: string;
+	body: string;
+	url?: string;
+	read: boolean;
+}
+
+const NOTIFICATION_LIST_KEY = 'notification-list';
+const NOTIFICATION_LIST_MAX = 100;
+
+export const notificationList = localStorageBackedStore<AppNotification[]>(NOTIFICATION_LIST_KEY, []);
+export const unreadNotificationCount = derived(notificationList, ($l) => $l.reduce((n, x) => n + (x.read ? 0 : 1), 0));
+
+let notifSeq = 0;
+
+export function addNotification(n: { title: string; body: string; url?: string }): AppNotification {
+	const entry: AppNotification = { id: `${Date.now()}-${notifSeq++}`, ts: Date.now(), read: false, ...n };
+	notificationList.update((l) => [entry, ...l].slice(0, NOTIFICATION_LIST_MAX));
+	return entry;
+}
+
+export function markNotificationRead(id: string): void {
+	notificationList.update((l) => l.map((x) => (x.id === id && !x.read ? { ...x, read: true } : x)));
+}
+
+export function markAllNotificationsRead(): void {
+	notificationList.update((l) => l.map((x) => (x.read ? x : { ...x, read: true })));
+}
+
+// inbox summaries are stale once the unread inbox count drops (the user read
+// their inbox), so they don't count as unread notifications anymore
+export function markInboxNotificationsRead(): void {
+	notificationList.update((l) => l.map((x) => (x.url?.endsWith('/inbox') && !x.read ? { ...x, read: true } : x)));
+}
 
 let lastNotifiedTotal = -1;
 let lastNotifiedInstance = '';

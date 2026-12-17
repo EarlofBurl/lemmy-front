@@ -2,7 +2,7 @@
 // when one of them crosses an upvote milestone, send a notification that
 // opens the post — or the comment in its post context — on click
 import type { CommentView, LemmyHttp, PostView } from 'lemmy-js-client';
-import { queueNotificationUrl, sendNotification } from './notifications';
+import { queueNotificationUrl, sendNotification, addNotification } from './notifications';
 
 // 5, 10, 50, 100 and — for fun — 1000
 export const SCORE_MILESTONES = [5, 10, 50, 100, 1000];
@@ -90,6 +90,11 @@ export async function checkScoreMilestones(client: LemmyHttp, instance: string, 
 		const text = isPost ? (view as PostView).post.body ?? '' : (view as CommentView).comment.content;
 
 		queueNotificationUrl(url);
+		addNotification({
+			title: `${c.milestone} upvotes!`,
+			body: `Your ${what} reached ${c.milestone} upvotes. ${snippet(text)}`,
+			url
+		});
 		await sendNotification(`${c.milestone} upvotes!`, `Your ${what} reached ${c.milestone} upvotes. ${snippet(text)}`);
 	}
 

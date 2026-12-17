@@ -58,8 +58,9 @@ This fork was developed with AI assistance — the usage is declared per process
 
 ### Notifications
 
+- **Notifications bell with dropdown**: the header bell (formerly "Unread") is now "Notifications" — clicking it opens a dropdown listing your notifications (new unread inbox items, score milestones on your own posts/comments). Clicking an entry opens the post — or the comment in its post context — and marks it read; "mark all read" clears the badge. The list is persisted in localStorage (last 100 entries) and synced across tabs; an "Open inbox" link stays in the dropdown.
 - **Unread notifications**: browser/OS notifications for new replies, mentions and private messages (polled in the background), with a settings toggle, a permission prompt on first enable, a test button and a live status hint. Works in the web app and in the desktop apps.
-- **Score milestones**: when one of your own posts or comments reaches 5, 10, 50, 100 or 1000 upvotes, you get a notification — clicking it opens the post, or the comment in its post context. The first run only seeds a baseline so old highly-voted content doesn't fire a notification storm; only newly crossed milestones notify. Respects the same notifications toggle.
+- **Score milestones**: when one of your own posts or comments reaches 5, 10, 50, 100 or 1000 upvotes, you get a notification — in the bell dropdown as well as an OS/browser notification; clicking it opens the post, or the comment in its post context. The first run only seeds a baseline so old highly-voted content doesn't fire a notification storm; only newly crossed milestones notify. Respects the same notifications toggle.
 
 ### Self-hosting extras
 

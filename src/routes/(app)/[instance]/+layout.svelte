@@ -37,6 +37,65 @@
 		cursor: pointer;
 		outline: none;
 	}
+	.notification-menu {
+		display: flex;
+		flex-direction: column;
+		min-width: 20rem;
+		max-width: 26rem;
+		max-height: 70vh;
+		overflow-y: auto;
+	}
+	.notification-menu-head {
+		justify-content: space-between;
+		padding: 0.5rem 0.75rem;
+		border-bottom: 1px solid var(--sx-gray-transparent-dark);
+	}
+	.notification-item {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		text-align: left;
+		padding: 0.5rem 0.75rem;
+		background: none;
+		border: none;
+		border-bottom: 1px solid var(--sx-gray-transparent-dark);
+		color: var(--sx-text-color);
+		cursor: pointer;
+		width: 100%;
+	}
+	.notification-item:hover {
+		background: var(--sx-gray-transparent-dark);
+	}
+	.notification-item.unread {
+		background: var(--sx-orange-transparent, rgba(255, 140, 0, 0.12));
+	}
+	.notification-item-top {
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
+	.notification-item time {
+		font-size: 0.75rem;
+		opacity: 0.7;
+		white-space: nowrap;
+	}
+	.notification-body {
+		font-size: 0.85rem;
+		opacity: 0.85;
+		overflow: hidden;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+	}
+	.notification-empty {
+		padding: 0.75rem;
+		opacity: 0.7;
+		margin: 0;
+	}
+	.notification-inbox-link {
+		justify-content: center;
+		border-top: 1px solid var(--sx-gray-transparent-dark);
+		border-radius: 0;
+	}
 </style>
 
 <Header
@@ -71,14 +130,43 @@
 	</div>
 	<div slot="headerEnd" class="f-row align-items-center">
 		{#if data.loggedIn}
-			<IconLink
-				text="Unread"
-				icon="bell"
-				cl="{$unreadCount > 0 ? 'sx-badge-orange' : ''} p-2"
-				href="/{$profile.instance}/inbox"
-			>
-				{$unreadCount}
-			</IconLink>
+			<NavDropdown showOpenIcon={false}>
+				<span
+					slot="button"
+					class="f-row align-items-center {$unreadNotificationCount > 0 ? 'sx-badge-orange' : ''} p-2"
+					title="Notifications"
+					aria-label="Notifications"
+				>
+					<Icon icon="bell" />
+					{#if $unreadNotificationCount > 0}
+						{$unreadNotificationCount}
+					{/if}
+				</span>
+				<div slot="menu" class="notification-menu">
+					<div class="f-row align-items-center notification-menu-head">
+						<strong>Notifications</strong>
+						{#if $unreadNotificationCount > 0}
+							<button class="button" on:click={() => markAllNotificationsRead()}>Mark all read</button>
+						{/if}
+					</div>
+					{#each $notificationList as n (n.id)}
+						<button class="notification-item" class:unread={!n.read} on:click={() => openNotification(n)}>
+							<span class="f-row align-items-center notification-item-top">
+								<strong>{n.title}</strong>
+								<time>{toRelativeTime(new Date(n.ts).toISOString())}</time>
+							</span>
+							{#if n.body}
+								<span class="notification-body">{n.body}</span>
+							{/if}
+						</button>
+					{:else}
+						<p class="notification-empty">No notifications yet</p>
+					{/each}
+					<a class="button notification-inbox-link" href="/{$profile.instance}/inbox">
+						<Icon icon="inbox" /> Open inbox
+					</a>
+				</div>
+			</NavDropdown>
 		{/if}
 		{#if isModerator}
 			<IconLink
@@ -146,7 +234,7 @@
 	import CommunityContext from '$lib/community-context/CommunityContext.svelte';
 	import ModContext from '$lib/mod/ModContext.svelte';
 	import HeaderCreateMenu from './HeaderCreateMenu.svelte';
-	import { Sidebar, Header, Icon, Search, Toasts, Modals } from 'sheodox-ui';
+	import { Sidebar, Header, Icon, Search, Toasts, Modals, NavDropdown } from 'sheodox-ui';
 	import ProfileOverlay from '$lib/profiles/ProfileOverlay.svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import AppSidebar from './AppSidebar.svelte';
@@ -161,10 +249,20 @@
 	import { setSettingsContext } from '$lib/settings-context';
 	import HeaderUserMenu from './HeaderUserMenu.svelte';
 	import WindowControls from '$lib/WindowControls.svelte';
-	import { localStorageBackedStore } from '$lib/utils';
+	import { localStorageBackedStore, toRelativeTime } from '$lib/utils';
 	import { SearchTypeOptions } from '$lib/feed-filters';
 	import UpdateCheck from '$lib/UpdateCheck.svelte';
-	import { notifyNewUnread, consumePendingNotificationUrls } from '$lib/notifications';
+	import {
+		notifyNewUnread,
+		consumePendingNotificationUrls,
+		notificationList,
+		unreadNotificationCount,
+		addNotification,
+		markNotificationRead,
+		markAllNotificationsRead,
+		markInboxNotificationsRead,
+		type AppNotification
+	} from '$lib/notifications';
 	import { checkScoreMilestones } from '$lib/milestones';
 	import { resyncReadStates } from '$lib/feeds/posts/scroll-read';
 	import { AlexandriteSettingsDefaults } from '$lib/settings-context';
@@ -263,6 +361,8 @@
 			AlexandriteSettingsDefaults.notificationsEnabled
 		);
 
+	let lastInboxTotal = -1;
+
 	async function checkUnread() {
 		if (!jwt) {
 			return;
@@ -273,12 +373,33 @@
 		const total = unread.replies + unread.mentions + unread.private_messages;
 		$unreadCount = total;
 
+		// record inbox summaries in the notification list so the bell
+		// dropdown shows them; they auto-clear once the inbox is read
+		if (total > 0 && total > lastInboxTotal) {
+			addNotification({
+				title: `${total} new on ${$profile.instance}`,
+				body: `${unread.replies} replies, ${unread.mentions} mentions, ${unread.private_messages} private messages`,
+				url: `/${$profile.instance}/inbox`
+			});
+		}
+		if (total < lastInboxTotal) {
+			markInboxNotificationsRead();
+		}
+		lastInboxTotal = total;
+
 		if ($notificationsEnabled) {
 			notifyNewUnread(client, $profile.instance, {
 				replies: unread.replies,
 				mentions: unread.mentions,
 				pms: unread.private_messages
 			});
+		}
+	}
+
+	function openNotification(n: AppNotification) {
+		markNotificationRead(n.id);
+		if (n.url) {
+			goto(n.url);
 		}
 	}
 
