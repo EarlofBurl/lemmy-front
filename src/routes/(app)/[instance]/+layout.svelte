@@ -51,23 +51,41 @@
 		border-bottom: 1px solid var(--sx-gray-transparent-dark);
 	}
 	.notification-item {
+		border-bottom: 1px solid var(--sx-gray-transparent-dark);
+	}
+	.notification-item.unread {
+		background: var(--sx-orange-transparent, rgba(255, 140, 0, 0.12));
+	}
+	.notification-item-main {
 		display: flex;
 		flex-direction: column;
 		gap: 0.15rem;
+		flex: 1;
+		min-width: 0;
 		text-align: left;
-		padding: 0.5rem 0.75rem;
+		padding: 0.5rem 0.25rem 0.5rem 0.75rem;
 		background: none;
 		border: none;
-		border-bottom: 1px solid var(--sx-gray-transparent-dark);
 		color: var(--sx-text-color);
 		cursor: pointer;
-		width: 100%;
 	}
 	.notification-item:hover {
 		background: var(--sx-gray-transparent-dark);
 	}
-	.notification-item.unread {
+	.notification-item.unread:hover {
 		background: var(--sx-orange-transparent, rgba(255, 140, 0, 0.12));
+	}
+	.notification-dismiss {
+		background: none;
+		border: none;
+		color: var(--sx-text-color);
+		opacity: 0.5;
+		cursor: pointer;
+		padding: 0.5rem 0.6rem;
+		flex-shrink: 0;
+	}
+	.notification-dismiss:hover {
+		opacity: 1;
 	}
 	.notification-item-top {
 		justify-content: space-between;
@@ -145,20 +163,34 @@
 				<div slot="menu" class="notification-menu">
 					<div class="f-row align-items-center notification-menu-head">
 						<strong>Notifications</strong>
-						{#if $unreadNotificationCount > 0}
-							<button class="button" on:click={() => markAllNotificationsRead()}>Mark all read</button>
-						{/if}
+						<button
+							class="button"
+							disabled={$unreadNotificationCount === 0}
+							on:click={() => markAllNotificationsRead()}
+						>
+							Mark all read
+						</button>
 					</div>
 					{#each $notificationList as n (n.id)}
-						<button class="notification-item" class:unread={!n.read} on:click={() => openNotification(n)}>
-							<span class="f-row align-items-center notification-item-top">
-								<strong>{n.title}</strong>
-								<time>{toRelativeTime(new Date(n.ts).toISOString())}</time>
-							</span>
-							{#if n.body}
-								<span class="notification-body">{n.body}</span>
-							{/if}
-						</button>
+						<div class="notification-item f-row align-items-start" class:unread={!n.read}>
+							<button class="notification-item-main" on:click={() => openNotification(n)}>
+								<span class="f-row align-items-center notification-item-top">
+									<strong>{n.title}</strong>
+									<time>{toRelativeTime(new Date(n.ts).toISOString())}</time>
+								</span>
+								{#if n.body}
+									<span class="notification-body">{n.body}</span>
+								{/if}
+							</button>
+							<button
+								class="notification-dismiss"
+								title="Dismiss"
+								aria-label="Dismiss notification"
+								on:click|stopPropagation={() => removeNotification(n.id)}
+							>
+								<Icon icon="xmark" />
+							</button>
+						</div>
 					{:else}
 						<p class="notification-empty">No notifications yet</p>
 					{/each}
@@ -261,6 +293,7 @@
 		markNotificationRead,
 		markAllNotificationsRead,
 		markInboxNotificationsRead,
+		removeNotification,
 		updateInboxBaseline,
 		type AppNotification
 	} from '$lib/notifications';

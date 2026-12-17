@@ -46,6 +46,11 @@ export function markNotificationRead(id: string): void {
 	notificationList.update((l) => l.map((x) => (x.id === id && !x.read ? { ...x, read: true } : x)));
 }
 
+// dismiss: remove the entry from the list entirely
+export function removeNotification(id: string): void {
+	notificationList.update((l) => l.filter((x) => x.id !== id));
+}
+
 export function markAllNotificationsRead(): void {
 	notificationList.update((l) => l.map((x) => (x.read ? x : { ...x, read: true })));
 }

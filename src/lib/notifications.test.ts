@@ -6,6 +6,7 @@ import {
 	markInboxNotificationsRead,
 	markNotificationRead,
 	notificationList,
+	removeNotification,
 	unreadNotificationCount,
 	updateInboxBaseline
 } from './notifications';
@@ -45,6 +46,15 @@ describe('notification list', () => {
 		const list = get(notificationList);
 		expect(list.find((n) => n.title === 'inbox')?.read).toBe(true);
 		expect(list.find((n) => n.title === '100 upvotes!')?.read).toBe(false);
+		expect(get(unreadNotificationCount)).toBe(1);
+	});
+
+	it('dismiss removes the entry entirely', () => {
+		const a = addNotification({ title: 'a', body: 'b' });
+		const b = addNotification({ title: 'c', body: 'd' });
+		removeNotification(a.id);
+		const list = get(notificationList);
+		expect(list.map((n) => n.id)).toEqual([b.id]);
 		expect(get(unreadNotificationCount)).toBe(1);
 	});
 
