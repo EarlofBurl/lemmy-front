@@ -26,6 +26,10 @@ export interface AppNotification {
 	body: string;
 	url?: string;
 	read: boolean;
+	// optional extra context shown in the dropdown (e.g. the community a
+	// milestone was reached in, and the post's thumbnail)
+	community?: string;
+	image?: string;
 }
 
 const NOTIFICATION_LIST_KEY = 'notification-list';
@@ -36,7 +40,13 @@ export const unreadNotificationCount = derived(notificationList, ($l) => $l.redu
 
 let notifSeq = 0;
 
-export function addNotification(n: { title: string; body: string; url?: string }): AppNotification {
+export function addNotification(n: {
+	title: string;
+	body: string;
+	url?: string;
+	community?: string;
+	image?: string;
+}): AppNotification {
 	const entry: AppNotification = { id: `${Date.now()}-${notifSeq++}`, ts: Date.now(), read: false, ...n };
 	notificationList.update((l) => [entry, ...l].slice(0, NOTIFICATION_LIST_MAX));
 	return entry;

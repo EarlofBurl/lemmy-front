@@ -53,22 +53,37 @@
 	.notification-item {
 		align-items: flex-start;
 		border-bottom: 1px solid var(--sx-gray-transparent-dark);
+		cursor: pointer;
 	}
 	.notification-item.unread {
 		background: var(--sx-orange-transparent, rgba(255, 140, 0, 0.12));
 	}
 	.notification-item-main {
 		display: flex;
-		flex-direction: column;
-		gap: 0.15rem;
+		gap: 0.5rem;
 		flex: 1;
 		min-width: 0;
 		text-align: left;
 		padding: 0.5rem 0.25rem 0.5rem 0.75rem;
-		background: none;
-		border: none;
-		color: var(--sx-text-color);
-		cursor: pointer;
+	}
+	.notification-item-text {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		flex: 1;
+		min-width: 0;
+	}
+	.notification-thumb {
+		width: 3rem;
+		height: 3rem;
+		object-fit: cover;
+		border-radius: 0.3rem;
+		flex-shrink: 0;
+		align-self: center;
+	}
+	.notification-community {
+		font-size: 0.75rem;
+		opacity: 0.7;
 	}
 	.notification-item:hover {
 		background: var(--sx-gray-transparent-dark);
@@ -174,16 +189,36 @@
 						</button>
 					</div>
 					{#each $notificationList as n (n.id)}
-						<div class="notification-item f-row align-items-start" class:unread={!n.read}>
-							<button class="notification-item-main" on:click={() => openNotification(n)}>
-								<span class="f-row align-items-center notification-item-top">
-									<strong>{n.title}</strong>
-									<time>{toRelativeTime(new Date(n.ts).toISOString())}</time>
-								</span>
-								{#if n.body}
-									<span class="notification-body">{n.body}</span>
+						<div
+							class="notification-item f-row align-items-start"
+							class:unread={!n.read}
+							role="button"
+							tabindex="0"
+							on:click={() => openNotification(n)}
+							on:keydown={(e) => {
+								if (e.key === 'Enter' || e.key === ' ') {
+									e.preventDefault();
+									openNotification(n);
+								}
+							}}
+						>
+							<div class="notification-item-main">
+								{#if n.image}
+									<img class="notification-thumb" src={n.image} alt="" loading="lazy" />
 								{/if}
-							</button>
+								<div class="notification-item-text">
+									<span class="f-row align-items-center notification-item-top">
+										<strong>{n.title}</strong>
+										<time>{toRelativeTime(new Date(n.ts).toISOString())}</time>
+									</span>
+									{#if n.community}
+										<span class="notification-community">in {n.community}</span>
+									{/if}
+									{#if n.body}
+										<span class="notification-body">{n.body}</span>
+									{/if}
+								</div>
+							</div>
 							<button
 								class="notification-dismiss"
 								title="Dismiss"

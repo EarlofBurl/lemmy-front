@@ -3,6 +3,7 @@
 // opens the post — or the comment in its post context — on click
 import type { CommentView, LemmyHttp, PostView } from 'lemmy-js-client';
 import { queueNotificationUrl, sendNotification, addNotification } from './notifications';
+import { nameAtInstance } from './nav-utils';
 
 // 5, 10, 50, 100 and — for fun — 1000
 export const SCORE_MILESTONES = [5, 10, 50, 100, 1000];
@@ -85,7 +86,11 @@ export async function checkScoreMilestones(client: LemmyHttp, instance: string, 
 			continue;
 		}
 
-		const url = isPost ? `/${instance}/post/${id}` : `/${instance}/comment/${id}`;
+		// post pages live under /c/<community>/post/<id> — a bare /post/<id>
+		// would hit the catch-all route and not open the post
+		const url = isPost
+			? `/${instance}/c/${nameAtInstance((view as PostView).community)}/post/${id}`
+			: `/${instance}/comment/${id}`;
 		const what = isPost ? `post “${(view as PostView).post.name}”` : 'comment';
 		const text = isPost ? (view as PostView).post.body ?? '' : (view as CommentView).comment.content;
 
@@ -93,7 +98,9 @@ export async function checkScoreMilestones(client: LemmyHttp, instance: string, 
 		addNotification({
 			title: `${c.milestone} upvotes!`,
 			body: `Your ${what} reached ${c.milestone} upvotes. ${snippet(text)}`,
-			url
+			url,
+			community: nameAtInstance(view.community),
+			image: isPost ? (view as PostView).post.thumbnail_url ?? undefined : undefined
 		});
 		await sendNotification(`${c.milestone} upvotes!`, `Your ${what} reached ${c.milestone} upvotes. ${snippet(text)}`);
 	}
