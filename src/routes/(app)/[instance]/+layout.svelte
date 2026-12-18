@@ -382,12 +382,27 @@
 		}
 	});
 
+	// refresh the unread count (and with it the "(n)" tab title) when the user
+	// navigates or comes back to the tab — the 15min poll alone leaves the
+	// title stale after reading notifications. Debounced so rapid navigation
+	// doesn't hammer the instance.
+	let lastUnreadRefresh = 0;
+	function scheduleUnreadRefresh() {
+		const now = Date.now();
+		if (now - lastUnreadRefresh < 30_000) {
+			return;
+		}
+		lastUnreadRefresh = now;
+		void checkUnread();
+	}
+
 	afterNavigate(() => {
 		clearTimeout(showOverlayTimeout);
 		showLoadingOverlay = false;
 		if (!$navSidebarDocked) {
 			$navSidebarOpen = false;
 		}
+		scheduleUnreadRefresh();
 	});
 
 	const sidebarVisible = localStorageBackedStore('sidebar-visible', AlexandriteSettingsDefaults.sidebarVisible),
@@ -508,6 +523,7 @@
 		// re-check read flags so posts marked read on another device while
 		// this tab was in the background show up as read
 		resyncReadStates();
+		scheduleUnreadRefresh();
 	}
 
 	function onSearchSubmit(e: Event) {

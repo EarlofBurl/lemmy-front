@@ -27,5 +27,9 @@
 	export let data;
 
 	const cvStore = createContentViewStore();
-	cvStore.set([postViewToContentView(data.postView)]);
+	// reactive: navigating between comment ids reuses this component,
+	// so the store must follow the loaded post
+	$: if (data.postView) {
+		cvStore.set([postViewToContentView(data.postView)]);
+	}
 </script>
