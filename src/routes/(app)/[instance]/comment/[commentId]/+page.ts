@@ -26,10 +26,19 @@ export const load = (async ({ params }) => {
 			.catch(() => ({ comments: [] }))
 	]);
 
+	// getComments({ parent_id }) returns the comment itself plus descendants,
+	// so dedupe by comment id — duplicates would render the tree twice
+	const seen = new Set<number>();
+	const commentViews = [commentView, ...childrenRes.comments].filter((cv) => {
+		if (seen.has(cv.comment.id)) {
+			return false;
+		}
+		seen.add(cv.comment.id);
+		return true;
+	});
+
 	return {
-		// the comment itself first, then its children, so rootCommentId
-		// resolves in the single-comment-thread view
-		commentViews: [commentView, ...childrenRes.comments],
+		commentViews,
 		commentId,
 		postView: post_view
 	};

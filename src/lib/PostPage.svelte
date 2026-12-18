@@ -452,7 +452,9 @@
 		commentCVStore.append([commentViewToContentView(e.detail)]);
 	}
 
-	const loadedCommentIds = new Set<number>();
+	// seed with the initially loaded comments so expanding/loading more never
+	// appends duplicates of comments that came with the page load
+	const loadedCommentIds = new Set<number>(initialCommentViews.map((cv) => cv.comment.id));
 
 	async function loadComments(
 		queryFn: () => Promise<CommentView[]>
