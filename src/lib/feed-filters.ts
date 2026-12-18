@@ -231,7 +231,8 @@ export const InboxListings = [
 	{ value: 'All', label: 'All' },
 	{ value: 'Replies', label: 'Replies' },
 	{ value: 'Mentions', label: 'Mentions' },
-	{ value: 'Messages', label: 'Messages' }
+	{ value: 'Messages', label: 'Messages' },
+	{ value: 'Upvotes', label: 'Upvotes' }
 ];
 export const InboxSortOptions = [
 	{

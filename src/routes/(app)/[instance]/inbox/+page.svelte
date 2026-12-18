@@ -1,79 +1,212 @@
+<style lang="scss">
+	.upvotes-hint {
+		opacity: 0.7;
+		font-size: 0.9rem;
+		margin: 0.25rem 0;
+	}
+	.notification-item {
+		align-items: flex-start;
+		border-bottom: 1px solid var(--sx-gray-transparent-dark);
+		cursor: pointer;
+	}
+	.notification-item.unread {
+		background: var(--sx-orange-transparent, rgba(255, 140, 0, 0.12));
+	}
+	.notification-item-main {
+		display: flex;
+		gap: 0.5rem;
+		flex: 1;
+		min-width: 0;
+		text-align: left;
+		padding: 0.5rem 0.25rem 0.5rem 0.75rem;
+	}
+	.notification-item-text {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		flex: 1;
+		min-width: 0;
+	}
+	.notification-thumb {
+		width: 3rem;
+		height: 3rem;
+		object-fit: cover;
+		border-radius: 0.3rem;
+		flex-shrink: 0;
+		align-self: center;
+	}
+	.notification-item-top {
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
+	.notification-item time {
+		font-size: 0.75rem;
+		opacity: 0.7;
+		white-space: nowrap;
+	}
+	.notification-community {
+		font-size: 0.75rem;
+		opacity: 0.7;
+	}
+	.notification-body {
+		font-size: 0.85rem;
+		opacity: 0.85;
+		overflow: hidden;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+	}
+	.notification-dismiss {
+		align-self: flex-start;
+		background: none;
+		border: none;
+		color: var(--sx-text-color);
+		opacity: 0.5;
+		cursor: pointer;
+		padding: 0.5rem 0.6rem;
+		flex-shrink: 0;
+	}
+	.notification-dismiss:hover {
+		opacity: 1;
+	}
+</style>
+
 <Title title="Inbox" />
 
-<BusyButton
-	cl="tertiary"
-	busy={$markAllReadState.busy}
-	on:click={$markAllReadState.submit}
-	disabled={$unreadCount === 0}>Mark All As Read</BusyButton
->
+{#if !upvotesMode}
+	<BusyButton
+		cl="tertiary"
+		busy={$markAllReadState.busy}
+		on:click={$markAllReadState.submit}
+		disabled={$unreadCount === 0}>Mark All As Read</BusyButton
+	>
+{/if}
 
 <form method="GET" use:navigateOnChange bind:this={formEl}>
 	<section>
 		<Stack gap={4} align="center" cl="py-4" dir="r" justify="between">
 			<Stack gap={4} align="center" dir="r">
-				<Select name="type" bind:value={queryType} label="Type">
-					{#each InboxTypes as opt}
-						<option value={opt.value}>{opt.label}</option>
-					{/each}
-				</Select>
+				{#if !upvotesMode}
+					<Select name="type" bind:value={queryType} label="Type">
+						{#each InboxTypes as opt}
+							<option value={opt.value}>{opt.label}</option>
+						{/each}
+					</Select>
+				{/if}
 				<Select name="listing" value={data.query.listing} label="Listing">
 					{#each InboxListings as opt}
 						<option value={opt.value}>{opt.label}</option>
 					{/each}
 				</Select>
-				<Select label="Sort" name="sort" required value={data.query.sort}>
-					{#each InboxSortOptions as opt}
-						<option value={opt.value}>{opt.label}</option>
-					{/each}
-				</Select>
+				{#if !upvotesMode}
+					<Select label="Sort" name="sort" required value={data.query.sort}>
+						{#each InboxSortOptions as opt}
+							<option value={opt.value}>{opt.label}</option>
+						{/each}
+					</Select>
+				{/if}
 			</Stack>
-			<BusyButton on:click={$refreshState.submit} busy={$refreshState.busy} cl="tertiary" type="button"
-				>Refresh</BusyButton
-			>
+			{#if !upvotesMode}
+				<BusyButton on:click={$refreshState.submit} busy={$refreshState.busy} cl="tertiary" type="button"
+					>Refresh</BusyButton
+				>
+			{/if}
 		</Stack>
 	</section>
 </form>
 
-<Stack dir="c" gap={2}>
-	<ContentViewProvider store={cvStore}>
-		<VirtualFeed
-			feedSize={$cvStore.length}
-			on:more={more}
-			{endOfFeed}
-			feedEndIcon="file-circle-xmark"
-			feedEndMessage="No more messages!"
-			loading={loadingContent}
-			loadMoreFailed={loadingContentFailed}
-		>
-			<div slot="feed-end-banner">
-				{#if data.query.type === 'Unread'}
-					<button class="secondary" on:click={onGotoRead}>
-						<Icon icon="envelope-circle-check" /> View Read
-					</button>
-				{/if}
+{#if upvotesMode}
+	<Stack dir="c" gap={2} cl="p-2">
+		<p class="upvotes-hint">
+			Upvote milestones of your own posts and comments (5, 10, 50, 100, 1000). Stored locally in this browser — the
+			history lasts as long as the notification list (last 100 entries).
+		</p>
+		{#each milestoneEntries as n (n.id)}
+			<div
+				class="notification-item f-row align-items-start"
+				class:unread={!n.read}
+				role="button"
+				tabindex="0"
+				on:click={() => openMilestone(n)}
+				on:keydown={(e) => {
+					if (e.key === 'Enter' || e.key === ' ') {
+						e.preventDefault();
+						openMilestone(n);
+					}
+				}}
+			>
+				<div class="notification-item-main">
+					{#if n.image}
+						<img class="notification-thumb" src={n.image} alt="" loading="lazy" />
+					{/if}
+					<div class="notification-item-text">
+						<span class="f-row align-items-center notification-item-top">
+							<strong>{n.title}</strong>
+							<time>{toRelativeTime(new Date(n.ts).toISOString())}</time>
+						</span>
+						{#if n.community}
+							<span class="notification-community">in {n.community}</span>
+						{/if}
+						{#if n.body}
+							<span class="notification-body">{n.body}</span>
+						{/if}
+					</div>
+				</div>
+				<button
+					class="notification-dismiss"
+					title="Dismiss"
+					aria-label="Dismiss notification"
+					on:click|stopPropagation={() => removeNotification(n.id)}
+				>
+					<Icon icon="xmark" />
+				</button>
 			</div>
-			<svelte:fragment let:index>
-				{@const content = $cvStore[index]}
-				{#if content.type === 'mention' || content.type === 'reply'}
-					<Comment contentView={content} postOP="" showPost postLocked={content.view.post.locked}>
-						<InboxReadButton {content} slot="actions-start" />
-					</Comment>
-				{:else if content.type === 'message'}
-					<PrivateMessage privateMessageView={content.view}>
-						<svelte:fragment slot="actions-start" let:toMe>
-							{#if toMe}
-								<InboxReadButton {content} />
-							{/if}
-						</svelte:fragment>
-					</PrivateMessage>
-				{/if}
-				{#if index + 1 < $cvStore.length}
-					<hr class="w-100" />
-				{/if}
-			</svelte:fragment>
-		</VirtualFeed>
-	</ContentViewProvider>
-</Stack>
+		{:else}
+			<p class="upvotes-hint">No upvote milestones yet.</p>
+		{/each}
+	</Stack>
+{:else}
+	<Stack dir="c" gap={2}>
+		<ContentViewProvider store={cvStore}>
+			<VirtualFeed
+				feedSize={$cvStore.length}
+				on:more={more}
+				{endOfFeed}
+				feedEndIcon="file-circle-xmark"
+				feedEndMessage="No more messages!"
+				loading={loadingContent}
+				loadMoreFailed={loadingContentFailed}
+			>
+				<div slot="feed-end-banner">
+					{#if data.query.type === 'Unread'}
+						<button class="secondary" on:click={onGotoRead}>
+							<Icon icon="envelope-circle-check" /> View Read
+						</button>
+					{/if}
+				</div>
+				<svelte:fragment let:index>
+					{@const content = $cvStore[index]}
+					{#if content.type === 'mention' || content.type === 'reply'}
+						<Comment contentView={content} postOP="" showPost postLocked={content.view.post.locked}>
+							<InboxReadButton {content} slot="actions-start" />
+						</Comment>
+					{:else if content.type === 'message'}
+						<PrivateMessage privateMessageView={content.view}>
+							<svelte:fragment slot="actions-start" let:toMe>
+								{#if toMe}
+									<InboxReadButton {content} />
+								{/if}
+							</svelte:fragment>
+						</PrivateMessage>
+					{/if}
+					{#if index + 1 < $cvStore.length}
+						<hr class="w-100" />
+					{/if}
+				</svelte:fragment>
+			</VirtualFeed>
+		</ContentViewProvider>
+	</Stack>
+{/if}
 
 <script lang="ts">
 	import { Stack, Select, Icon } from 'sheodox-ui';
@@ -89,8 +222,9 @@
 	import VirtualFeed from '$lib/VirtualFeed.svelte';
 	import { feedLoader } from '$lib/post-loader';
 	import type { CommentSortType } from 'lemmy-js-client';
-	import { createStatefulAction, navigateOnChange, parseDate } from '$lib/utils';
-	import { invalidateAll } from '$app/navigation';
+	import { createStatefulAction, navigateOnChange, parseDate, toRelativeTime } from '$lib/utils';
+	import { invalidateAll, goto } from '$app/navigation';
+	import { notificationList, markNotificationRead, removeNotification, type AppNotification } from '$lib/notifications';
 	import {
 		createContentViewStore,
 		mentionViewToContentView,
@@ -111,6 +245,18 @@
 	$: jwt = $profile.jwt;
 
 	const cvStore = createContentViewStore();
+
+	// "Upvotes" listing: milestone history from the local notification list
+	// instead of the Lemmy inbox API
+	$: upvotesMode = data.query.listing === 'Upvotes';
+	$: milestoneEntries = $notificationList.filter((n) => n.kind === 'milestone');
+
+	function openMilestone(n: AppNotification) {
+		markNotificationRead(n.id);
+		if (n.url) {
+			goto(n.url);
+		}
+	}
 
 	let loadingContent = false,
 		loadingContentFailed = false,
@@ -136,9 +282,11 @@
 
 	$: {
 		checkUnread();
-		loader = initFeed(data);
-		// load the first page of data
-		more();
+		if (!upvotesMode) {
+			loader = initFeed(data);
+			// load the first page of data
+			more();
+		}
 	}
 
 	type InboxData = Awaited<ReturnType<typeof fetchInboxPage>>;
@@ -194,7 +342,7 @@
 	}
 
 	async function more() {
-		if (endOfFeed || loadingContent) {
+		if (upvotesMode || endOfFeed || loadingContent) {
 			return;
 		}
 		loadingContent = true;
