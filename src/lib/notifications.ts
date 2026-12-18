@@ -215,7 +215,7 @@ export async function addInboxNotifications(client: LemmyHttp, instance: string)
 				community: nameAtInstance(r.community),
 				image: r.post.thumbnail_url ?? undefined,
 				kind: 'inbox',
-				key: `inbox:comment:${r.comment.id}`
+				key: `inbox:reply:${r.comment_reply.id}`
 			}
 		});
 	}
@@ -229,7 +229,7 @@ export async function addInboxNotifications(client: LemmyHttp, instance: string)
 				community: nameAtInstance(m.community),
 				image: m.post.thumbnail_url ?? undefined,
 				kind: 'inbox',
-				key: `inbox:comment:${m.comment.id}`
+				key: `inbox:mention:${m.person_mention.id}`
 			}
 		});
 	}
@@ -249,6 +249,31 @@ export async function addInboxNotifications(client: LemmyHttp, instance: string)
 	entries.sort((a, b) => b.published.localeCompare(a.published));
 	for (const e of entries.slice(0, INBOX_NOTIF_MAX)) {
 		addNotification(e.n);
+	}
+}
+
+// mark the inbox item behind a notification key as read on the server, so
+// opening a notification from the bell dropdown also clears the unread count
+// (viewing a comment alone does NOT mark the reply/mention/PM as read)
+export async function markInboxItemRead(client: LemmyHttp, key: string | undefined): Promise<void> {
+	if (!key?.startsWith('inbox:')) {
+		return;
+	}
+	const [, kind, idStr] = key.split(':');
+	const id = Number(idStr);
+	if (!id) {
+		return;
+	}
+	try {
+		if (kind === 'reply') {
+			await client.markCommentReplyAsRead({ comment_reply_id: id, read: true });
+		} else if (kind === 'mention') {
+			await client.markPersonMentionAsRead({ person_mention_id: id, read: true });
+		} else if (kind === 'pm') {
+			await client.markPrivateMessageAsRead({ private_message_id: id, read: true });
+		}
+	} catch {
+		// already read / gone — nothing to do
 	}
 }
 

@@ -327,6 +327,7 @@
 		notificationList,
 		unreadNotificationCount,
 		addInboxNotifications,
+		markInboxItemRead,
 		markNotificationRead,
 		markAllNotificationsRead,
 		markInboxNotificationsRead,
@@ -485,6 +486,14 @@
 		markNotificationRead(n.id);
 		if (n.url) {
 			goto(n.url);
+		}
+		// opening an inbox notification also marks the reply/mention/PM as
+		// read on the server, so the unread count (and "(n)" tab title) drops
+		if (n.kind === 'inbox') {
+			void markInboxItemRead(client, n.key).then(() => {
+				lastUnreadRefresh = 0;
+				scheduleUnreadRefresh();
+			});
 		}
 	}
 
