@@ -51,6 +51,17 @@ function postWithUpvotes(upvotes: number): PostView {
 	} as PostView;
 }
 
+const commentThumbnail = 'https://lemmy.world/pictrs/image/comment-post-thumb.png';
+
+function commentWithUpvotes(upvotes: number): CommentView {
+	return {
+		comment: { id: 2, content: 'A comment with enough text for a notification' },
+		post: { id: 99, thumbnail_url: commentThumbnail },
+		counts: { upvotes },
+		community: { name: 'technology', local: true, actor_id: 'https://lemmy.world/c/technology' }
+	} as CommentView;
+}
+
 function createStorage() {
 	const values = new Map<string, string>();
 	return {
@@ -146,5 +157,51 @@ describe('score milestone persistence', () => {
 		const list = get(notificationList);
 		expect(list).toHaveLength(2);
 		expect(new Set(list.map((n) => n.scope))).toEqual(new Set(['lemmy.world:alice', 'lemmy.world:bob']));
+	});
+
+	it('adds the parent post thumbnail to comment milestones', async () => {
+		response = { posts: [], comments: [commentWithUpvotes(5)] };
+		await checkScoreMilestones(client, 'lemmy.world', 'alice');
+
+		response.comments = [commentWithUpvotes(10)];
+		await checkScoreMilestones(client, 'lemmy.world', 'alice');
+
+		expect(get(notificationList)).toHaveLength(1);
+		expect(get(notificationList)[0]).toMatchObject({
+			title: '10 upvotes!',
+			url: '/lemmy.world/comment/2',
+			image: commentThumbnail
+		});
+	});
+
+	it('backfills missing thumbnails without recreating or marking existing milestones unread', async () => {
+		response = { posts: [], comments: [commentWithUpvotes(10)] };
+		storage.setItem(milestoneStorageKey('lemmy.world', 'alice'), JSON.stringify({ 'comment:2': 10 }));
+		const key = `milestone:${milestoneStorageKey('lemmy.world', 'alice')}:comment:2:10`;
+		notificationList.set([
+			{
+				id: 'existing-comment-milestone',
+				ts: 123,
+				title: '10 upvotes!',
+				body: 'old body',
+				url: '/lemmy.world/comment/2',
+				read: true,
+				kind: 'milestone',
+				scope: 'lemmy.world:alice',
+				key
+			}
+		]);
+
+		await checkScoreMilestones(client, 'lemmy.world', 'alice');
+
+		const list = get(notificationList);
+		expect(list).toHaveLength(1);
+		expect(list[0]).toMatchObject({
+			id: 'existing-comment-milestone',
+			ts: 123,
+			body: 'old body',
+			read: true,
+			image: commentThumbnail
+		});
 	});
 });

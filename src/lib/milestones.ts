@@ -2,7 +2,14 @@
 // when one of them crosses an upvote milestone, send a notification that
 // opens the post — or the comment in its post context — on click
 import type { CommentView, LemmyHttp, PostView } from 'lemmy-js-client';
-import { queueNotificationUrl, sendNotification, addNotification, notificationAccountScope } from './notifications';
+import { get } from 'svelte/store';
+import {
+	queueNotificationUrl,
+	sendNotification,
+	addNotification,
+	notificationAccountScope,
+	notificationList
+} from './notifications';
 import { nameAtInstance } from './nav-utils';
 
 // 5, 10, 50, 100 and — for fun — 1000
@@ -60,8 +67,44 @@ function snippet(text: string, max = 80): string {
 	return clean.length > max ? `“${clean.slice(0, max)}…”` : clean ? `“${clean}”` : '';
 }
 
+// Add thumbnails to persisted milestones without creating entries or changing
+// their identity/read state. Account-scoped keys prevent equal numeric IDs on
+// other instances from being enriched accidentally.
+function backfillMilestoneImages(
+	views: ReadonlyMap<string, PostView | CommentView>,
+	instance: string,
+	username: string
+): void {
+	const keyPrefix = `milestone:${milestoneStorageKey(instance, username)}:`;
+	const current = get(notificationList);
+	let changed = false;
+	const next = current.map((n) => {
+		if (!n.key?.startsWith(keyPrefix) || n.image) {
+			return n;
+		}
+		const itemKey = n.key.slice(keyPrefix.length).replace(/:\d+$/, '');
+		const image = views.get(itemKey)?.post.thumbnail_url;
+		if (!image) {
+			return n;
+		}
+		changed = true;
+		return { ...n, image };
+	});
+	if (changed) {
+		notificationList.set(next);
+	}
+}
+
 export async function checkScoreMilestones(client: LemmyHttp, instance: string, username: string): Promise<void> {
 	const res = await client.getPersonDetails({ username, sort: 'New', limit: 50, page: 1 });
+	const views = new Map<string, PostView | CommentView>();
+	for (const p of res.posts) {
+		views.set(`post:${p.post.id}`, p);
+	}
+	for (const c of res.comments) {
+		views.set(`comment:${c.comment.id}`, c);
+	}
+	backfillMilestoneImages(views, instance, username);
 
 	const items: MilestoneItem[] = [
 		...res.posts.map((p: PostView) => ({ key: `post:${p.post.id}`, upvotes: p.counts.upvotes })),
@@ -100,7 +143,7 @@ export async function checkScoreMilestones(client: LemmyHttp, instance: string, 
 	for (const c of crossed) {
 		const isPost = c.key.startsWith('post:');
 		const id = Number(c.key.split(':')[1]);
-		const view = isPost ? res.posts.find((p) => p.post.id === id) : res.comments.find((cv) => cv.comment.id === id);
+		const view = views.get(c.key);
 		if (!view) {
 			continue;
 		}
@@ -116,7 +159,7 @@ export async function checkScoreMilestones(client: LemmyHttp, instance: string, 
 			body: `Your ${what} reached ${c.milestone} upvotes. ${snippet(text)}`,
 			url,
 			community: nameAtInstance(view.community),
-			image: isPost ? (view as PostView).post.thumbnail_url ?? undefined : undefined,
+			image: view.post.thumbnail_url ?? undefined,
 			kind: 'milestone',
 			scope: notificationAccountScope(instance, username),
 			key: milestoneNotificationKey(instance, username, c.key, c.milestone)
