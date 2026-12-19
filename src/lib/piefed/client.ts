@@ -1,0 +1,526 @@
+/**
+ * PieFed proof of concept — NOT wired into the app yet.
+ *
+ * PieFed intentionally does not implement the Lemmy API: only /api/v3/site
+ * exists on the v3 path, everything else 404s. The real API lives under
+ * /api/alpha/* with similar-but-different response shapes.
+ *
+ * This module is a mapping layer: it speaks the PieFed alpha API and
+ * returns objects shaped like the lemmy-js-client types the app already
+ * uses, so the existing UI code can consume them unchanged. Detection
+ * defaults to 'lemmy', so nothing changes for existing instances.
+ *
+ * Verified against piefed.social (2026-12-16), see piefed-phase0 notes.
+ */
+import type {
+	Comment,
+	CommentAggregates,
+	CommentView,
+	Community,
+	GetCommentsResponse,
+	GetPostsResponse,
+	GetSiteResponse,
+	Person,
+	Post,
+	PostAggregates,
+	PostView,
+	Site
+} from 'lemmy-js-client';
+
+export type Software = 'lemmy' | 'piefed';
+
+/* ------------------------------------------------------------------ *
+ * PieFed alpha response shapes (as measured live, partial on purpose) *
+ * ------------------------------------------------------------------ */
+
+interface AlphaPerson {
+	id: number;
+	user_name: string;
+	title?: string;
+	avatar?: string;
+	banned: boolean;
+	bot: boolean;
+	deleted: boolean;
+	published: string;
+	updated?: string;
+	actor_id: string;
+	local: boolean;
+	instance_id: number;
+	matrix_user_id?: number;
+	extra_fields?: unknown[];
+}
+
+interface AlphaCommunity {
+	id: number;
+	name: string;
+	title: string;
+	description?: string;
+	removed: boolean;
+	deleted: boolean;
+	nsfw: boolean;
+	published: string;
+	updated?: string;
+	actor_id: string;
+	local: boolean;
+	icon?: string;
+	banner?: string;
+	hidden: boolean;
+	instance_id: number;
+	restricted_to_mods: boolean;
+	banned: boolean;
+}
+
+interface AlphaPost {
+	id: number;
+	title: string;
+	url?: string;
+	body?: string;
+	user_id: number;
+	community_id: number;
+	removed: boolean;
+	locked: boolean;
+	deleted: boolean;
+	nsfw: boolean;
+	published: string;
+	updated?: string;
+	thumbnail_url?: string;
+	small_thumbnail_url?: string;
+	ap_id: string;
+	local: boolean;
+	language_id: number;
+	alt_text?: string;
+	post_type?: string;
+	sticky?: boolean;
+	instance_sticky?: boolean;
+}
+
+interface AlphaPostAggregates {
+	post_id: number;
+	comments: number;
+	score: number;
+	upvotes: number;
+	downvotes: number;
+	published: string;
+	newest_comment_time: string;
+	cross_posts?: number;
+}
+
+interface AlphaPostView {
+	post: AlphaPost;
+	creator: AlphaPerson;
+	community: AlphaCommunity;
+	counts: AlphaPostAggregates;
+	banned_from_community: boolean;
+	creator_banned_from_community: boolean;
+	creator_is_moderator: boolean;
+	creator_is_admin: boolean;
+	hidden: boolean;
+	read: boolean;
+	saved: boolean;
+	subscribed: string;
+	unread_comments: number;
+	my_vote?: number;
+	blurred?: boolean;
+	filtered?: boolean;
+}
+
+interface AlphaComment {
+	id: number;
+	user_id: number;
+	post_id: number;
+	body: string;
+	removed: boolean;
+	deleted: boolean;
+	published: string;
+	updated?: string;
+	ap_id: string;
+	local: boolean;
+	path: string;
+	distinguished: boolean;
+	language_id: number;
+}
+
+interface AlphaCommentView {
+	comment: AlphaComment;
+	creator: AlphaPerson;
+	post: AlphaPost;
+	community: AlphaCommunity;
+	counts: {
+		comment_id: number;
+		score: number;
+		upvotes: number;
+		downvotes: number;
+		published: string;
+		child_count: number;
+	};
+	banned_from_community: boolean;
+	creator_banned_from_community: boolean;
+	creator_is_moderator: boolean;
+	creator_is_admin: boolean;
+	creator_blocked?: boolean;
+	saved: boolean;
+	subscribed: string;
+	my_vote?: number;
+}
+
+interface AlphaSite {
+	actor_id: string;
+	name: string;
+	sidebar?: string;
+	sidebar_md?: string;
+	description?: string;
+	icon?: string;
+	published?: string;
+	user_count?: number;
+	registration_mode?: string;
+	require_email_verification?: boolean;
+	enable_downvotes?: boolean;
+	captcha_enabled?: boolean;
+	all_languages?: { id: number; code: string; name: string }[];
+}
+
+interface AlphaSiteResponse {
+	admins: { person: AlphaPerson; counts: unknown; is_admin: boolean }[];
+	site: AlphaSite;
+	version: string;
+}
+
+/* ------------------------------------------------------------------ *
+ * Mappers: alpha shape -> lemmy-js-client shape                       *
+ * ------------------------------------------------------------------ */
+
+export function mapPerson(p: AlphaPerson): Person {
+	return {
+		id: p.id,
+		name: p.user_name, // alpha: user_name -> lemmy: name
+		display_name: p.title,
+		avatar: p.avatar,
+		banned: p.banned,
+		bot_account: p.bot,
+		deleted: p.deleted,
+		published: p.published,
+		updated: p.updated,
+		actor_id: p.actor_id,
+		local: p.local,
+		instance_id: p.instance_id,
+		matrix_user_id: p.matrix_user_id ? String(p.matrix_user_id) : undefined
+	};
+}
+
+export function mapCommunity(c: AlphaCommunity): Community {
+	return {
+		id: c.id,
+		name: c.name,
+		title: c.title,
+		description: c.description,
+		removed: c.removed,
+		deleted: c.deleted,
+		nsfw: c.nsfw,
+		published: c.published,
+		updated: c.updated,
+		actor_id: c.actor_id,
+		local: c.local,
+		icon: c.icon,
+		banner: c.banner,
+		hidden: c.hidden,
+		instance_id: c.instance_id,
+		posting_restricted_to_mods: c.restricted_to_mods,
+		visibility: 'Public'
+	};
+}
+
+export function mapPost(p: AlphaPost): Post {
+	return {
+		id: p.id,
+		name: p.title, // alpha: title -> lemmy: name
+		url: p.url,
+		body: p.body,
+		creator_id: p.user_id, // alpha: user_id -> lemmy: creator_id
+		community_id: p.community_id,
+		removed: p.removed,
+		locked: p.locked,
+		deleted: p.deleted,
+		nsfw: p.nsfw,
+		published: p.published,
+		updated: p.updated,
+		thumbnail_url: p.thumbnail_url ?? p.small_thumbnail_url,
+		ap_id: p.ap_id,
+		local: p.local,
+		language_id: p.language_id,
+		alt_text: p.alt_text,
+		featured_community: p.instance_sticky ?? false,
+		featured_local: p.sticky ?? false
+	};
+}
+
+export function mapPostView(v: AlphaPostView): PostView {
+	const counts: PostAggregates = {
+		post_id: v.counts.post_id,
+		comments: v.counts.comments,
+		score: v.counts.score,
+		upvotes: v.counts.upvotes,
+		downvotes: v.counts.downvotes,
+		published: v.counts.published,
+		newest_comment_time: v.counts.newest_comment_time
+	};
+	return {
+		post: mapPost(v.post),
+		creator: mapPerson(v.creator),
+		community: mapCommunity(v.community),
+		counts,
+		banned_from_community: v.banned_from_community,
+		creator_banned_from_community: v.creator_banned_from_community,
+		creator_is_moderator: v.creator_is_moderator,
+		creator_is_admin: v.creator_is_admin,
+		creator_blocked: false, // not exposed by alpha
+		hidden: v.hidden,
+		read: v.read,
+		saved: v.saved,
+		subscribed: v.subscribed as PostView['subscribed'],
+		unread_comments: v.unread_comments,
+		my_vote: v.my_vote
+	};
+}
+
+export function mapCommentView(v: AlphaCommentView): CommentView {
+	const comment: Comment = {
+		id: v.comment.id,
+		creator_id: v.comment.user_id, // alpha: user_id -> lemmy: creator_id
+		post_id: v.comment.post_id,
+		content: v.comment.body, // alpha: body -> lemmy: content
+		removed: v.comment.removed,
+		deleted: v.comment.deleted,
+		published: v.comment.published,
+		updated: v.comment.updated,
+		ap_id: v.comment.ap_id,
+		local: v.comment.local,
+		path: v.comment.path,
+		distinguished: v.comment.distinguished,
+		language_id: v.comment.language_id
+	};
+	const counts: CommentAggregates = {
+		comment_id: v.counts.comment_id,
+		score: v.counts.score,
+		upvotes: v.counts.upvotes,
+		downvotes: v.counts.downvotes,
+		published: v.counts.published,
+		child_count: v.counts.child_count
+	};
+	return {
+		comment,
+		creator: mapPerson(v.creator),
+		post: mapPost(v.post),
+		community: mapCommunity(v.community),
+		counts,
+		banned_from_community: v.banned_from_community,
+		creator_banned_from_community: v.creator_banned_from_community,
+		creator_is_moderator: v.creator_is_moderator,
+		creator_is_admin: v.creator_is_admin,
+		creator_blocked: v.creator_blocked ?? false,
+		saved: v.saved,
+		subscribed: v.subscribed as CommentView['subscribed'],
+		my_vote: v.my_vote
+	};
+}
+
+/** Builds a Lemmy-shaped GetSiteResponse from the alpha site response. */
+export function mapSite(res: AlphaSiteResponse): GetSiteResponse {
+	const now = new Date().toISOString();
+	const site: Site = {
+		id: 1,
+		name: res.site.name,
+		sidebar: res.site.sidebar_md ?? res.site.sidebar,
+		description: res.site.description,
+		icon: res.site.icon,
+		published: res.site.published ?? now,
+		actor_id: res.site.actor_id,
+		last_refreshed_at: now,
+		inbox_url: `${res.site.actor_id}/inbox`,
+		public_key: '',
+		instance_id: 1
+	};
+	return {
+		site_view: {
+			site,
+			local_site: {
+				id: 1,
+				site_id: 1,
+				site_setup: true,
+				enable_downvotes: res.site.enable_downvotes ?? true,
+				enable_nsfw: true,
+				community_creation_admin_only: false,
+				require_email_verification: res.site.require_email_verification ?? false,
+				private_instance: false,
+				default_theme: 'browser',
+				default_post_listing_type: 'All',
+				hide_modlog_mod_names: false,
+				application_email_admins: false,
+				actor_name_max_length: 20,
+				federation_enabled: true,
+				captcha_enabled: res.site.captcha_enabled ?? false,
+				captcha_difficulty: 'medium',
+				published: now,
+				registration_mode: (res.site.registration_mode as 'RequireApplication') ?? 'Open',
+				reports_email_admins: false,
+				federation_signed_fetch: false,
+				default_post_listing_mode: 'Card',
+				default_sort_type: 'Active'
+			},
+			local_site_rate_limit: {
+				local_site_id: 1,
+				message: 180,
+				message_per_second: 2,
+				post: 6,
+				post_per_second: 1,
+				register: 3,
+				register_per_second: 1,
+				image: 6,
+				image_per_second: 1,
+				comment: 6,
+				comment_per_second: 1,
+				search: 60,
+				search_per_second: 5,
+				import_user_settings: 3,
+				import_user_settings_per_second: 1,
+				published: now,
+				updated: now
+			},
+			counts: {
+				site_id: 1,
+				users: res.site.user_count ?? 0,
+				posts: 0,
+				comments: 0,
+				communities: 0,
+				users_active_day: 0,
+				users_active_week: 0,
+				users_active_month: 0,
+				users_active_half_year: 0
+			}
+		},
+		admins: res.admins.map((a) => ({
+			person: mapPerson(a.person),
+			counts: {
+				person_id: a.person.id,
+				comment_count: 0,
+				post_count: 0
+			},
+			is_admin: a.is_admin
+		})),
+		version: res.version,
+		all_languages: (res.site.all_languages ?? []).map((l) => ({ id: l.id, code: l.code, name: l.name })),
+		discussion_languages: [],
+		taglines: [],
+		custom_emojis: [],
+		blocked_urls: []
+	};
+}
+
+/* ------------------------------------------------------------------ *
+ * Detection + client                                                  *
+ * ------------------------------------------------------------------ */
+
+const detectionCache = new Map<string, Promise<Software>>();
+
+/**
+ * Detects the backend software of an instance. PieFed answers on
+ * /api/alpha/site, Lemmy does not. Defaults to 'lemmy' on any error, so
+ * existing instances keep working untouched.
+ */
+export function detectSoftware(baseUrl: string): Promise<Software> {
+	const base = baseUrl.replace(/\/+$/, '');
+	const cached = detectionCache.get(base);
+	if (cached) {
+		return cached;
+	}
+	const promise = (async (): Promise<Software> => {
+		try {
+			const res = await fetch(`${base}/api/alpha/site`, { signal: AbortSignal.timeout(8000) });
+			if (res.ok) {
+				return 'piefed';
+			}
+		} catch {
+			// fall through to lemmy
+		}
+		return 'lemmy';
+	})();
+	detectionCache.set(base, promise);
+	return promise;
+}
+
+export interface PiefedLoginResponse {
+	jwt: string;
+}
+
+/**
+ * Minimal PieFed client for the PoC: login + read-only site/posts/comments,
+ * returning lemmy-js-client-shaped data. Auth uses the same
+ * `Authorization: Bearer <jwt>` scheme as Lemmy (per PieFed's OpenAPI spec).
+ */
+export class PiefedClient {
+	private jwt: string | undefined;
+
+	constructor(private baseUrl: string) {
+		this.baseUrl = baseUrl.replace(/\/+$/, '');
+	}
+
+	private async request<T>(path: string, init?: RequestInit): Promise<T> {
+		const headers: Record<string, string> = {
+			'Content-Type': 'application/json',
+			...(init?.headers as Record<string, string>)
+		};
+		if (this.jwt) {
+			headers['Authorization'] = `Bearer ${this.jwt}`;
+		}
+		const res = await fetch(`${this.baseUrl}/api/alpha${path}`, { ...init, headers });
+		if (!res.ok) {
+			throw new Error(`piefed ${path}: HTTP ${res.status}`);
+		}
+		return (await res.json()) as T;
+	}
+
+	async login(username: string, password: string): Promise<PiefedLoginResponse> {
+		const res = await this.request<PiefedLoginResponse>('/user/login', {
+			method: 'POST',
+			body: JSON.stringify({ username, password })
+		});
+		this.jwt = res.jwt;
+		return res;
+	}
+
+	setJwt(jwt: string | undefined) {
+		this.jwt = jwt;
+	}
+
+	async getSite(): Promise<GetSiteResponse> {
+		return mapSite(await this.request<AlphaSiteResponse>('/site'));
+	}
+
+	async getPosts(form: {
+		limit?: number;
+		page?: number;
+		sort?: string;
+		type_?: string;
+		community_name?: string;
+	}): Promise<GetPostsResponse> {
+		const params = new URLSearchParams();
+		if (form.limit) params.set('limit', String(form.limit));
+		if (form.page) params.set('page', String(form.page));
+		if (form.sort) params.set('sort', form.sort);
+		if (form.type_) params.set('type_', form.type_);
+		if (form.community_name) params.set('community_name', form.community_name);
+		const res = await this.request<{ posts: AlphaPostView[]; next_page?: string }>(`/post/list?${params.toString()}`);
+		return {
+			posts: res.posts.map(mapPostView),
+			next_page: res.next_page
+		};
+	}
+
+	async getComments(form: { limit?: number; page?: number; post_id?: number }): Promise<GetCommentsResponse> {
+		const params = new URLSearchParams();
+		if (form.limit) params.set('limit', String(form.limit));
+		if (form.page) params.set('page', String(form.page));
+		if (form.post_id) params.set('post_id', String(form.post_id));
+		const res = await this.request<{ comments: AlphaCommentView[] }>(`/comment/list?${params.toString()}`);
+		return { comments: res.comments.map(mapCommentView) };
+	}
+}
