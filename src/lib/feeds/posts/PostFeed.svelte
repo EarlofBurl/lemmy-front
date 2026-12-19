@@ -17,7 +17,7 @@
 	}
 	.toolbar.top-feed {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 		flex-wrap: nowrap;
 	}
 	.top-feed-form {
@@ -32,6 +32,7 @@
 	.listing-buttons {
 		grid-column: 2;
 		grid-row: 1;
+		justify-self: center;
 		display: flex;
 		align-items: center;
 		justify-content: center;
