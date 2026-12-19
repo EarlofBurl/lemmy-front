@@ -95,9 +95,28 @@ export function addNotification(n: {
 	key?: string;
 	scope?: string;
 }): AppNotification | undefined {
-	// dedupe by key so re-polls/reloads never create duplicate entries
-	if (n.key && get(notificationList).some((x) => x.key === n.key)) {
-		return undefined;
+	// Dedupe by key so re-polls/reloads never create duplicate entries. Refresh
+	// the details of an existing entry so older items gain snippets/context,
+	// while preserving its identity, timestamp and read state.
+	if (n.key) {
+		const existing = get(notificationList).find((x) => x.key === n.key);
+		if (existing) {
+			notificationList.update((list) =>
+				list.map((x) =>
+					x.id === existing.id
+						? {
+								...x,
+								...n,
+								id: x.id,
+								ts: x.ts,
+								read: x.read,
+								url: n.url ? normalizeNotificationUrl(n.url) : x.url
+						  }
+						: x
+				)
+			);
+			return undefined;
+		}
 	}
 	const entry: AppNotification = {
 		id: `${Date.now()}-${notifSeq++}`,

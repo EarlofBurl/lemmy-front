@@ -1,6 +1,8 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { get } from 'svelte/store';
+import type { LemmyHttp } from 'lemmy-js-client';
 import {
+	addInboxNotifications,
 	addNotification,
 	isMilestoneNotification,
 	markAllNotificationsRead,
@@ -53,11 +55,31 @@ describe('notification list', () => {
 		expect(get(unreadNotificationCount)).toBe(1);
 	});
 
-	it('dedupes entries by key', () => {
-		addNotification({ title: 'a', body: 'b', key: 'inbox:comment:1' });
-		const again = addNotification({ title: 'a2', body: 'b2', key: 'inbox:comment:1' });
+	it('dedupes entries by key and refreshes details without resetting identity or read state', () => {
+		const first = addNotification({
+			title: 'a',
+			body: 'b',
+			url: '/lemmy.world/c/community/post/1',
+			key: 'inbox:comment:1'
+		})!;
+		markNotificationRead(first.id);
+		const again = addNotification({
+			title: 'a2',
+			body: 'b2',
+			url: '/lemmy.world/c/community/post/1',
+			key: 'inbox:comment:1'
+		});
 		expect(again).toBeUndefined();
-		expect(get(notificationList).length).toBe(1);
+		const list = get(notificationList);
+		expect(list.length).toBe(1);
+		expect(list[0]).toMatchObject({
+			id: first.id,
+			ts: first.ts,
+			read: true,
+			title: 'a2',
+			body: 'b2',
+			url: '/lemmy.world/post/1'
+		});
 		// different key goes through
 		expect(addNotification({ title: 'c', body: 'd', key: 'inbox:comment:2' })).toBeDefined();
 		expect(get(notificationList).length).toBe(2);
@@ -172,5 +194,68 @@ describe('account-scoped milestone notifications', () => {
 		const list = get(notificationList);
 		expect(list.find((n) => n.id === alice.id)?.read).toBe(true);
 		expect(list.find((n) => n.id === bob.id)?.read).toBe(false);
+	});
+});
+
+describe('inbox notification details', () => {
+	const reply = {
+		comment: {
+			id: 42,
+			published: '2026-12-19T12:00:00Z',
+			content: '  A   reply\nwith details  '
+		},
+		creator: { name: 'Sxan', local: false, actor_id: 'https://piefed.zip/u/Sxan' },
+		community: { name: 'science', local: true, actor_id: 'https://piefed.zip/c/science' },
+		post: { thumbnail_url: 'https://piefed.zip/pictrs/image/thumb.png' },
+		comment_reply: { id: 7 }
+	};
+
+	function mockClient(): LemmyHttp {
+		return {
+			getReplies: vi.fn().mockResolvedValue({ replies: [reply] }),
+			getPersonMentions: vi.fn().mockResolvedValue({ mentions: [] }),
+			getPrivateMessages: vi.fn().mockResolvedValue({ private_messages: [] })
+		} as unknown as LemmyHttp;
+	}
+
+	beforeEach(() => {
+		notificationList.set([]);
+	});
+
+	it('adds a normalized reply snippet with sender, community, image and deep link', async () => {
+		await addInboxNotifications(mockClient(), 'piefed.zip');
+		const list = get(notificationList);
+		expect(list).toHaveLength(1);
+		expect(list[0]).toMatchObject({
+			title: 'New reply from Sxan@piefed.zip',
+			body: 'A reply with details',
+			community: 'science',
+			image: 'https://piefed.zip/pictrs/image/thumb.png',
+			url: '/piefed.zip/comment/42',
+			key: 'inbox:reply:7',
+			kind: 'inbox'
+		});
+	});
+
+	it('enriches an existing entry without resetting its id, timestamp or read state', async () => {
+		const existing = addNotification({
+			title: 'Old title',
+			body: '',
+			url: '/piefed.zip/comment/42',
+			key: 'inbox:reply:7',
+			kind: 'inbox'
+		})!;
+		markNotificationRead(existing.id);
+
+		await addInboxNotifications(mockClient(), 'piefed.zip');
+		const list = get(notificationList);
+		expect(list).toHaveLength(1);
+		expect(list[0]).toMatchObject({
+			id: existing.id,
+			ts: existing.ts,
+			read: true,
+			title: 'New reply from Sxan@piefed.zip',
+			body: 'A reply with details'
+		});
 	});
 });

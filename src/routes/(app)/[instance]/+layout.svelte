@@ -40,17 +40,28 @@
 	.notification-menu {
 		display: flex;
 		flex-direction: column;
-		min-width: 20rem;
-		max-width: 26rem;
+		width: min(34rem, calc(100vw - 2rem));
+		min-width: 0;
+		max-width: calc(100vw - 2rem);
 		max-height: 70vh;
 		overflow-y: auto;
 	}
 	.notification-menu-head {
 		justify-content: space-between;
-		padding: 0.5rem 0.75rem;
+		gap: 1rem;
+		padding: 0.75rem 1rem;
 		border-bottom: 1px solid var(--sx-gray-transparent-dark);
 	}
+	.notification-menu-head strong {
+		white-space: nowrap;
+	}
+	.notification-menu .notification-menu-head .button {
+		width: auto;
+		flex-shrink: 0;
+		padding: 0.35rem 0.5rem;
+	}
 	.notification-item {
+		position: relative;
 		align-items: flex-start;
 		border-bottom: 1px solid var(--sx-gray-transparent-dark);
 		cursor: pointer;
@@ -60,18 +71,25 @@
 	}
 	.notification-item-main {
 		display: flex;
-		gap: 0.5rem;
+		box-sizing: border-box;
+		gap: 0.75rem;
 		flex: 1;
 		min-width: 0;
+		width: 100%;
 		text-align: left;
-		padding: 0.5rem 0.25rem 0.5rem 0.75rem;
+		padding: 0.75rem 3.25rem 0.75rem 0.875rem;
 	}
 	.notification-item-text {
 		display: flex;
 		flex-direction: column;
-		gap: 0.15rem;
+		gap: 0.3rem;
 		flex: 1;
 		min-width: 0;
+	}
+	.notification-title {
+		display: block;
+		line-height: 1.35;
+		overflow-wrap: anywhere;
 	}
 	.notification-thumb {
 		width: 3rem;
@@ -79,9 +97,19 @@
 		object-fit: cover;
 		border-radius: 0.3rem;
 		flex-shrink: 0;
-		align-self: center;
+		align-self: flex-start;
+	}
+	.notification-item-meta {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-width: 0;
 	}
 	.notification-community {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		font-size: 0.75rem;
 		opacity: 0.7;
 	}
@@ -91,35 +119,46 @@
 	.notification-item.unread:hover {
 		background: var(--sx-orange-transparent, rgba(255, 140, 0, 0.12));
 	}
-	.notification-dismiss {
-		align-self: flex-start;
-		background: none;
+	.notification-item .notification-dismiss {
+		position: absolute;
+		top: 0.45rem;
+		right: 0.45rem;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		padding: 0;
 		border: none;
+		border-radius: 0.25rem;
+		background: transparent;
 		color: var(--sx-text-color);
-		opacity: 0.5;
+		opacity: 0.65;
 		cursor: pointer;
-		padding: 0.5rem 0.6rem;
 		flex-shrink: 0;
 	}
-	.notification-dismiss:hover {
+	.notification-item .notification-dismiss:hover {
 		opacity: 1;
-	}
-	.notification-item-top {
-		justify-content: space-between;
-		gap: 0.5rem;
+		background: var(--sx-gray-transparent-dark);
 	}
 	.notification-item time {
+		margin-left: auto;
+		flex-shrink: 0;
 		font-size: 0.75rem;
 		opacity: 0.7;
 		white-space: nowrap;
 	}
 	.notification-body {
+		margin-top: 0.15rem;
 		font-size: 0.85rem;
+		line-height: 1.4;
 		opacity: 0.85;
 		overflow: hidden;
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
 		-webkit-box-orient: vertical;
+		overflow-wrap: anywhere;
 	}
 	.notification-empty {
 		padding: 0.75rem;
@@ -219,15 +258,15 @@
 									<img class="notification-thumb" src={n.image} alt="" loading="lazy" />
 								{/if}
 								<div class="notification-item-text">
-									<span class="f-row align-items-center notification-item-top">
-										<strong>{n.title}</strong>
+									<strong class="notification-title">{n.title}</strong>
+									<span class="notification-item-meta">
+										{#if n.community}
+											<span class="notification-community">in {n.community}</span>
+										{/if}
 										<time>{toRelativeTime(new Date(n.ts).toISOString())}</time>
 									</span>
-									{#if n.community}
-										<span class="notification-community">in {n.community}</span>
-									{/if}
 									{#if n.body}
-										<span class="notification-body">{n.body}</span>
+										<span class="notification-body" title={n.body}>{n.body}</span>
 									{/if}
 								</div>
 							</div>
@@ -503,10 +542,14 @@
 		// count does NOT re-fire the notification or add dropdown entries;
 		// only actual growth does
 		const baselineResult = updateInboxBaseline($profile.instance, total);
-		if ((baselineResult === 'grew' || baselineResult === 'seeded') && total > 0) {
-			// replace previous inbox entries, so old ones don't pile up;
-			// the newest unread items are added individually with details
-			markInboxNotificationsRead();
+		const needsInboxDetails = $notificationList.some((n) => n.key?.startsWith('inbox:') && !n.body);
+		if (total > 0 && (baselineResult === 'grew' || baselineResult === 'seeded' || needsInboxDetails)) {
+			// New items are added on growth/seed. Existing entries with missing
+			// snippets are refreshed in place without changing their read state
+			// or firing another OS notification.
+			if (baselineResult === 'grew' || baselineResult === 'seeded') {
+				markInboxNotificationsRead();
+			}
 			void addInboxNotifications(client, $profile.instance);
 		}
 		if (baselineResult === 'dropped') {
