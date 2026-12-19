@@ -565,12 +565,14 @@ export class PiefedClient {
 		person_id?: number;
 		limit?: number;
 		page?: number;
+		saved_only?: boolean;
 	}): Promise<AlphaPersonDetailsResponse> {
 		const params = new URLSearchParams();
 		if (form.person_id) params.set('person_id', String(form.person_id));
 		if (form.username) params.set('username', form.username);
 		if (form.limit) params.set('limit', String(form.limit));
 		if (form.page) params.set('page', String(form.page));
+		if (form.saved_only !== undefined) params.set('saved_only', String(form.saved_only));
 		params.set('include_content', 'true');
 		return this.request<AlphaPersonDetailsResponse>(`/user?${params.toString()}`);
 	}
@@ -735,6 +737,46 @@ export class PiefedClient {
 		if (form.community_id) params.set('community_id', String(form.community_id));
 		if (form.community_name) params.set('community_name', form.community_name);
 		return this.request<AlphaSearchResponse>(`/search?${params.toString()}`);
+	}
+
+	/** Raw alpha edit-post response. */
+	async editPost(form: {
+		post_id: number;
+		name?: string;
+		url?: string;
+		body?: string;
+		nsfw?: boolean;
+		language_id?: number;
+		alt_text?: string;
+	}): Promise<AlphaPostResponse> {
+		return this.request<AlphaPostResponse>('/post', {
+			method: 'PUT',
+			body: JSON.stringify({
+				post_id: form.post_id,
+				title: form.name, // lemmy: name -> alpha: title
+				url: form.url,
+				body: form.body,
+				nsfw: form.nsfw,
+				language_id: form.language_id,
+				alt_text: form.alt_text
+			})
+		});
+	}
+
+	/** Raw alpha edit-comment response. */
+	async editComment(form: {
+		comment_id: number;
+		content: string;
+		language_id?: number;
+	}): Promise<AlphaCommentResponse> {
+		return this.request<AlphaCommentResponse>('/comment', {
+			method: 'PUT',
+			body: JSON.stringify({
+				comment_id: form.comment_id,
+				body: form.content, // lemmy: content -> alpha: body
+				language_id: form.language_id
+			})
+		});
 	}
 }
 

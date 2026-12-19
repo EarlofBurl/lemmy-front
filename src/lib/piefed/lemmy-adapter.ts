@@ -290,6 +290,7 @@ export function createPiefedLemmyHttp(baseUrl: string, getJwt?: () => string | u
 			person_id?: number;
 			limit?: number;
 			page?: number;
+			saved_only?: boolean;
 		}): Promise<GetPersonDetailsResponse> => {
 			const res = await client.getPersonDetails(form);
 			return {
@@ -356,14 +357,47 @@ export function createPiefedLemmyHttp(baseUrl: string, getJwt?: () => string | u
 			community_id?: number;
 			community_name?: string;
 		}) => {
+			// PieFed rejects type_=All — fan out into the four concrete
+			// types and merge the results into one Lemmy SearchResponse
+			if (form.type_ === 'All' || !form.type_) {
+				const [posts, comments, communities, users] = await Promise.all([
+					client.search({ ...form, type_: 'Posts' }),
+					client.search({ ...form, type_: 'Comments' }),
+					client.search({ ...form, type_: 'Communities' }),
+					client.search({ ...form, type_: 'Users' })
+				]);
+				return {
+					type_: 'All',
+					posts: (posts.posts ?? []).map(mapPostView),
+					comments: (comments.comments ?? []).map(mapCommentView),
+					communities: (communities.communities ?? []).map(mapCommunityView),
+					users: (users.users ?? []).map(mapPersonView)
+				};
+			}
 			const res: AlphaSearchResponse = await client.search(form);
 			return {
-				type_: res.type_,
+				type_: res.type_ ?? form.type_,
 				posts: (res.posts ?? []).map(mapPostView),
 				comments: (res.comments ?? []).map(mapCommentView),
 				communities: (res.communities ?? []).map(mapCommunityView),
 				users: (res.users ?? []).map(mapPersonView)
 			};
+		},
+		editPost: async (form: {
+			post_id: number;
+			name?: string;
+			url?: string;
+			body?: string;
+			nsfw?: boolean;
+			language_id?: number;
+			alt_text?: string;
+		}) => {
+			const res = await client.editPost(form);
+			return { post_view: mapPostView(res.post_view) };
+		},
+		editComment: async (form: { comment_id: number; content: string; language_id?: number }) => {
+			const res = await client.editComment(form);
+			return { comment_view: mapCommentView(res.comment_view), recipient_ids: res.recipient_ids ?? [] };
 		}
 	};
 
