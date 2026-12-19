@@ -169,3 +169,71 @@ describe('PiefedClient', () => {
 		await expect(client.getSite()).rejects.toThrow('HTTP 404');
 	});
 });
+
+describe('PiefedClient write paths', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('likePost posts {post_id, score} to /post/like with bearer auth', async () => {
+		const fetchMock = vi.fn().mockResolvedValue(
+			new Response(JSON.stringify({ post_view: alphaPostView, community_view: {}, moderators: [], cross_posts: [] }), {
+				status: 200
+			})
+		);
+		vi.stubGlobal('fetch', fetchMock);
+		const client = new PiefedClient('https://piefed.example');
+		client.setJwt('tok');
+		await client.likePost({ post_id: 100, score: 1 });
+		const [url, init] = fetchMock.mock.calls[0];
+		expect(url).toBe('https://piefed.example/api/alpha/post/like');
+		expect(init.method).toBe('POST');
+		expect(JSON.parse(init.body)).toEqual({ post_id: 100, score: 1 });
+		expect(init.headers.Authorization).toBe('Bearer tok');
+	});
+
+	it('createComment maps lemmy content -> alpha body', async () => {
+		const fetchMock = vi.fn().mockResolvedValue(
+			new Response(
+				JSON.stringify({
+					comment_view: { comment: {}, creator: alphaPerson, post: alphaPost, community: alphaCommunity, counts: {} }
+				}),
+				{
+					status: 200
+				}
+			)
+		);
+		vi.stubGlobal('fetch', fetchMock);
+		const client = new PiefedClient('https://piefed.example');
+		await client.createComment({ content: 'hi there', post_id: 100, parent_id: 5 });
+		const [url, init] = fetchMock.mock.calls[0];
+		expect(url).toBe('https://piefed.example/api/alpha/comment');
+		expect(JSON.parse(init.body)).toEqual({ body: 'hi there', post_id: 100, parent_id: 5, language_id: undefined });
+	});
+
+	it('markPostAsRead sends the batch form', async () => {
+		const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200 }));
+		vi.stubGlobal('fetch', fetchMock);
+		const client = new PiefedClient('https://piefed.example');
+		const res = await client.markPostAsRead({ post_ids: [1, 2, 3], read: true });
+		expect(res.success).toBe(true);
+		const [url, init] = fetchMock.mock.calls[0];
+		expect(url).toBe('https://piefed.example/api/alpha/post/mark_as_read');
+		expect(JSON.parse(init.body)).toEqual({ post_ids: [1, 2, 3], read: true });
+	});
+
+	it('savePost uses PUT /post/save', async () => {
+		const fetchMock = vi.fn().mockResolvedValue(
+			new Response(JSON.stringify({ post_view: alphaPostView, community_view: {}, moderators: [], cross_posts: [] }), {
+				status: 200
+			})
+		);
+		vi.stubGlobal('fetch', fetchMock);
+		const client = new PiefedClient('https://piefed.example');
+		await client.savePost({ post_id: 100, save: true });
+		const [url, init] = fetchMock.mock.calls[0];
+		expect(url).toBe('https://piefed.example/api/alpha/post/save');
+		expect(init.method).toBe('PUT');
+		expect(JSON.parse(init.body)).toEqual({ post_id: 100, save: true });
+	});
+});

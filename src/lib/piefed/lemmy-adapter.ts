@@ -8,6 +8,8 @@
  * in the UI comes later, for the PoC a loud error beats silent breakage.
  */
 import type {
+	CommentReply,
+	CommentReplyView,
 	CommunityAggregates,
 	CommunityModeratorView,
 	CommunityView,
@@ -24,17 +26,26 @@ import type {
 	LoginResponse,
 	MyUserInfo,
 	Person,
-	PersonView
+	PersonMention,
+	PersonMentionView,
+	PersonView,
+	PrivateMessage,
+	PrivateMessageView
 } from 'lemmy-js-client';
 import {
 	PiefedClient,
+	mapComment,
+	mapCommentCounts,
 	mapCommunity,
 	mapPerson,
+	mapPost,
 	mapPostView,
 	mapCommentView,
+	type AlphaCommentReplyView,
 	type AlphaCommunityViewRaw,
 	type AlphaMyUserResponse,
-	type AlphaPersonViewRaw
+	type AlphaPersonViewRaw,
+	type AlphaPrivateMessageView
 } from './client';
 
 export class PiefedUnsupportedError extends Error {
@@ -142,6 +153,72 @@ function mapMyUser(me: AlphaMyUserResponse): MyUserInfo {
 	};
 }
 
+/** Maps an alpha reply/mention view into a Lemmy CommentReplyView. */
+function mapCommentReplyView(v: AlphaCommentReplyView): CommentReplyView {
+	const reply: CommentReply = (v.comment_reply ?? v.person_mention) as CommentReply;
+	return {
+		comment_reply: reply,
+		comment: mapComment(v.comment),
+		creator: mapPerson(v.creator),
+		post: mapPost(v.post),
+		community: mapCommunity(v.community),
+		recipient: mapPerson(v.recipient),
+		counts: mapCommentCounts(v.counts),
+		creator_banned_from_community: v.creator_banned_from_community ?? false,
+		banned_from_community: v.banned_from_community ?? false,
+		creator_is_moderator: v.creator_is_moderator ?? false,
+		creator_is_admin: v.creator_is_admin ?? false,
+		creator_blocked: v.creator_blocked ?? false,
+		subscribed: (v.subscribed ?? 'NotSubscribed') as CommentReplyView['subscribed'],
+		saved: v.saved ?? false,
+		my_vote: v.my_vote
+	};
+}
+
+/** Maps an alpha mention view into a Lemmy PersonMentionView. */
+function mapPersonMentionView(v: AlphaCommentReplyView): PersonMentionView {
+	const base = mapCommentReplyView(v);
+	const mention = (v.person_mention ?? v.comment_reply) as PersonMention;
+	return {
+		person_mention: mention,
+		comment: base.comment,
+		creator: base.creator,
+		post: base.post,
+		community: base.community,
+		recipient: base.recipient,
+		counts: base.counts,
+		creator_banned_from_community: base.creator_banned_from_community,
+		banned_from_community: base.banned_from_community,
+		creator_is_moderator: base.creator_is_moderator,
+		creator_is_admin: base.creator_is_admin,
+		creator_blocked: base.creator_blocked,
+		subscribed: base.subscribed,
+		saved: base.saved,
+		my_vote: base.my_vote
+	};
+}
+
+/** Maps an alpha PM view into a Lemmy PrivateMessageView. */
+function mapPrivateMessageView(v: AlphaPrivateMessageView): PrivateMessageView {
+	const pm: PrivateMessage = {
+		id: v.private_message.id,
+		creator_id: v.private_message.creator_id,
+		recipient_id: v.private_message.recipient_id,
+		content: v.private_message.content,
+		deleted: v.private_message.deleted,
+		read: v.private_message.read,
+		published: v.private_message.published,
+		updated: v.private_message.updated,
+		ap_id: v.private_message.ap_id,
+		local: v.private_message.local
+	};
+	return {
+		private_message: pm,
+		creator: mapPerson(v.creator),
+		recipient: mapPerson(v.recipient)
+	};
+}
+
 /**
  * Wraps a PiefedClient so it can be used wherever the app expects a
  * LemmyHttp. Unsupported methods throw PiefedUnsupportedError.
@@ -214,7 +291,41 @@ export function createPiefedLemmyHttp(baseUrl: string, jwt?: string): LemmyHttp 
 				moderates: (res.moderates ?? []) as CommunityModeratorView[]
 			};
 		},
-		getUnreadCount: async (): Promise<GetUnreadCountResponse> => client.getUnreadCount()
+		getUnreadCount: async (): Promise<GetUnreadCountResponse> => client.getUnreadCount(),
+		// write paths — the alpha forms are nearly identical to Lemmy's
+		likePost: async (form: { post_id: number; score: number }) => {
+			const res = await client.likePost(form);
+			return { post_view: mapPostView(res.post_view) };
+		},
+		likeComment: async (form: { comment_id: number; score: number }) => {
+			const res = await client.likeComment(form);
+			return { comment_view: mapCommentView(res.comment_view), recipient_ids: res.recipient_ids ?? [] };
+		},
+		createComment: async (form: { content: string; post_id: number; parent_id?: number; language_id?: number }) => {
+			const res = await client.createComment(form);
+			return { comment_view: mapCommentView(res.comment_view), recipient_ids: res.recipient_ids ?? [] };
+		},
+		savePost: async (form: { post_id: number; save: boolean }) => {
+			const res = await client.savePost(form);
+			return { post_view: mapPostView(res.post_view) };
+		},
+		saveComment: async (form: { comment_id: number; save: boolean }) => {
+			const res = await client.saveComment(form);
+			return { comment_view: mapCommentView(res.comment_view), recipient_ids: res.recipient_ids ?? [] };
+		},
+		markPostAsRead: async (form: { post_ids: number[]; read: boolean }) => client.markPostAsRead(form),
+		getReplies: async (form: { sort?: string; page?: number; limit?: number; unread_only?: boolean }) => {
+			const res = await client.getReplies(form);
+			return { replies: (res.replies ?? []).map(mapCommentReplyView) };
+		},
+		getPersonMentions: async (form: { sort?: string; page?: number; limit?: number; unread_only?: boolean }) => {
+			const res = await client.getPersonMentions(form);
+			return { mentions: (res.replies ?? []).map(mapPersonMentionView) };
+		},
+		getPrivateMessages: async (form: { unread_only?: boolean; page?: number; limit?: number; creator_id?: number }) => {
+			const res = await client.getPrivateMessages(form);
+			return { private_messages: (res.private_messages ?? []).map(mapPrivateMessageView) };
+		}
 	};
 
 	return new Proxy({} as LemmyHttp, {

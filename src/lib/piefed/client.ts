@@ -21,6 +21,7 @@ import type {
 	GetPostsResponse,
 	GetSiteResponse,
 	GetUnreadCountResponse,
+	SuccessResponse,
 	Person,
 	Post,
 	PostAggregates,
@@ -283,30 +284,38 @@ export function mapPostView(v: AlphaPostView): PostView {
 	};
 }
 
+export function mapComment(c: AlphaComment): Comment {
+	return {
+		id: c.id,
+		creator_id: c.user_id, // alpha: user_id -> lemmy: creator_id
+		post_id: c.post_id,
+		content: c.body, // alpha: body -> lemmy: content
+		removed: c.removed,
+		deleted: c.deleted,
+		published: c.published,
+		updated: c.updated,
+		ap_id: c.ap_id,
+		local: c.local,
+		path: c.path,
+		distinguished: c.distinguished,
+		language_id: c.language_id
+	};
+}
+
+export function mapCommentCounts(c: AlphaCommentView['counts']): CommentAggregates {
+	return {
+		comment_id: c.comment_id,
+		score: c.score,
+		upvotes: c.upvotes,
+		downvotes: c.downvotes,
+		published: c.published,
+		child_count: c.child_count
+	};
+}
+
 export function mapCommentView(v: AlphaCommentView): CommentView {
-	const comment: Comment = {
-		id: v.comment.id,
-		creator_id: v.comment.user_id, // alpha: user_id -> lemmy: creator_id
-		post_id: v.comment.post_id,
-		content: v.comment.body, // alpha: body -> lemmy: content
-		removed: v.comment.removed,
-		deleted: v.comment.deleted,
-		published: v.comment.published,
-		updated: v.comment.updated,
-		ap_id: v.comment.ap_id,
-		local: v.comment.local,
-		path: v.comment.path,
-		distinguished: v.comment.distinguished,
-		language_id: v.comment.language_id
-	};
-	const counts: CommentAggregates = {
-		comment_id: v.counts.comment_id,
-		score: v.counts.score,
-		upvotes: v.counts.upvotes,
-		downvotes: v.counts.downvotes,
-		published: v.counts.published,
-		child_count: v.counts.child_count
-	};
+	const comment = mapComment(v.comment);
+	const counts = mapCommentCounts(v.counts);
 	return {
 		comment,
 		creator: mapPerson(v.creator),
@@ -575,6 +584,105 @@ export class PiefedClient {
 			private_messages: res.private_messages ?? 0
 		};
 	}
+
+	/** Raw alpha vote/like response (post). */
+	async likePost(form: { post_id: number; score: number }): Promise<AlphaPostResponse> {
+		return this.request<AlphaPostResponse>('/post/like', {
+			method: 'POST',
+			body: JSON.stringify({ post_id: form.post_id, score: form.score })
+		});
+	}
+
+	/** Raw alpha vote/like response (comment). */
+	async likeComment(form: { comment_id: number; score: number }): Promise<AlphaCommentResponse> {
+		return this.request<AlphaCommentResponse>('/comment/like', {
+			method: 'POST',
+			body: JSON.stringify({ comment_id: form.comment_id, score: form.score })
+		});
+	}
+
+	/** Raw alpha create-comment response. */
+	async createComment(form: {
+		content: string;
+		post_id: number;
+		parent_id?: number;
+		language_id?: number;
+	}): Promise<AlphaCommentResponse> {
+		return this.request<AlphaCommentResponse>('/comment', {
+			method: 'POST',
+			body: JSON.stringify({
+				body: form.content, // lemmy: content -> alpha: body
+				post_id: form.post_id,
+				parent_id: form.parent_id,
+				language_id: form.language_id
+			})
+		});
+	}
+
+	async savePost(form: { post_id: number; save: boolean }): Promise<AlphaPostResponse> {
+		return this.request<AlphaPostResponse>('/post/save', {
+			method: 'PUT',
+			body: JSON.stringify(form)
+		});
+	}
+
+	async saveComment(form: { comment_id: number; save: boolean }): Promise<AlphaCommentResponse> {
+		return this.request<AlphaCommentResponse>('/comment/save', {
+			method: 'PUT',
+			body: JSON.stringify(form)
+		});
+	}
+
+	/** Batch mark-as-read — powers scroll-read on PieFed too. */
+	async markPostAsRead(form: { post_ids: number[]; read: boolean }): Promise<SuccessResponse> {
+		return this.request<SuccessResponse>('/post/mark_as_read', {
+			method: 'POST',
+			body: JSON.stringify(form)
+		});
+	}
+
+	async getReplies(form: {
+		sort?: string;
+		page?: number;
+		limit?: number;
+		unread_only?: boolean;
+	}): Promise<AlphaRepliesResponse> {
+		const params = new URLSearchParams();
+		if (form.sort) params.set('sort', form.sort);
+		if (form.page) params.set('page', String(form.page));
+		if (form.limit) params.set('limit', String(form.limit));
+		if (form.unread_only !== undefined) params.set('unread_only', String(form.unread_only));
+		return this.request<AlphaRepliesResponse>(`/user/replies?${params.toString()}`);
+	}
+
+	async getPersonMentions(form: {
+		sort?: string;
+		page?: number;
+		limit?: number;
+		unread_only?: boolean;
+	}): Promise<AlphaRepliesResponse> {
+		const params = new URLSearchParams();
+		if (form.sort) params.set('sort', form.sort);
+		if (form.page) params.set('page', String(form.page));
+		if (form.limit) params.set('limit', String(form.limit));
+		if (form.unread_only !== undefined) params.set('unread_only', String(form.unread_only));
+		// alpha returns mentions under the `replies` key
+		return this.request<AlphaRepliesResponse>(`/user/mentions?${params.toString()}`);
+	}
+
+	async getPrivateMessages(form: {
+		unread_only?: boolean;
+		page?: number;
+		limit?: number;
+		creator_id?: number;
+	}): Promise<AlphaPrivateMessagesResponse> {
+		const params = new URLSearchParams();
+		if (form.page) params.set('page', String(form.page));
+		if (form.limit) params.set('limit', String(form.limit));
+		if (form.unread_only !== undefined) params.set('unread_only', String(form.unread_only));
+		if (form.creator_id) params.set('creator_id', String(form.creator_id));
+		return this.request<AlphaPrivateMessagesResponse>(`/private_message/list?${params.toString()}`);
+	}
 }
 
 /* raw alpha response types used by the LemmyHttp adapter */
@@ -623,4 +731,55 @@ export interface AlphaMyUserResponse {
 	instance_blocks?: unknown[];
 	person_blocks?: unknown[];
 	discussion_languages?: unknown[];
+}
+
+export interface AlphaCommentResponse {
+	comment_view: AlphaCommentView;
+	recipient_ids?: number[];
+}
+
+export interface AlphaCommentReplyView {
+	comment_reply?: { id: number; comment_id: number; recipient_id: number; read: boolean; published: string };
+	person_mention?: { id: number; comment_id: number; recipient_id: number; read: boolean; published: string };
+	comment: AlphaComment;
+	creator: AlphaPerson;
+	post: AlphaPost;
+	community: AlphaCommunity;
+	recipient: AlphaPerson;
+	counts: AlphaCommentView['counts'];
+	creator_banned_from_community?: boolean;
+	banned_from_community?: boolean;
+	creator_is_moderator?: boolean;
+	creator_is_admin?: boolean;
+	creator_blocked?: boolean;
+	saved?: boolean;
+	subscribed?: string;
+	my_vote?: number;
+}
+
+export interface AlphaRepliesResponse {
+	replies: AlphaCommentReplyView[];
+	next_page?: string;
+}
+
+export interface AlphaPrivateMessageView {
+	private_message: {
+		id: number;
+		creator_id: number;
+		recipient_id: number;
+		content: string;
+		deleted: boolean;
+		read: boolean;
+		published: string;
+		updated?: string;
+		ap_id: string;
+		local: boolean;
+	};
+	creator: AlphaPerson;
+	recipient: AlphaPerson;
+	conversation_id?: number;
+}
+
+export interface AlphaPrivateMessagesResponse {
+	private_messages: AlphaPrivateMessageView[];
 }
