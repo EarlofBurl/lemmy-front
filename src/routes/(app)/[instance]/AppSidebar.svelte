@@ -138,14 +138,8 @@
 		}
 	}
 
-	$: loggedIn = $profile.loggedIn;
 	$: links = [
 		{ href: `/${$profile.instance}`, text: 'Home', icon: 'home' },
-		{ href: `/${$profile.instance}/search`, text: 'Search', icon: 'magnifying-glass' },
-		{ href: `/${$profile.instance}/u/${$profile.username}`, text: 'Profile', icon: 'user', disabled: !loggedIn },
-		{ href: `/${$profile.instance}/communities`, text: 'Communities', icon: 'users' },
-		{ text: 'Settings', icon: 'cog', href: `/${$profile.instance}/settings` },
-		{ href: `/${$profile.instance}/about`, text: 'About Fedi-Front', icon: 'address-card' },
-		{ text: 'Help', icon: 'question-circle', href: `/${$profile.instance}/help`, as: 'a' }
-	].filter((f) => !f.disabled);
+		{ href: `/${$profile.instance}/communities`, text: 'Communities', icon: 'users' }
+	];
 </script>
