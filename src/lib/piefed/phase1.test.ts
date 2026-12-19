@@ -5,6 +5,9 @@
  * OpenAPI specs (/tmp/piefed-spec-*.json); no live calls.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+// Node 18 exposes File via node:buffer instead of as a global. The casts at
+// the call sites only reconcile Node's and the DOM's type declarations.
+import { File as NodeFile } from 'node:buffer';
 import {
 	ALPHA_COMMUNITY_LIST_SORTS,
 	ALPHA_POST_LIST_SORTS,
@@ -362,7 +365,7 @@ describe('uploadImage multipart', () => {
 		const fetchMock = mockJson({ url: 'https://piefed.example/pictrs/image/abc.png' });
 		const client = new PiefedClient('https://piefed.example');
 		client.setJwt('tok');
-		const file = new File(['fake-bytes'], 'pic.png', { type: 'image/png' });
+		const file = new NodeFile(['fake-bytes'], 'pic.png', { type: 'image/png' }) as unknown as File;
 		const res = await client.uploadImage({ image: file });
 		expect(res.url).toBe('https://piefed.example/pictrs/image/abc.png');
 
@@ -393,7 +396,7 @@ describe('uploadImage multipart', () => {
 	it('adapter returns the pictrs-compatible shape with url and no delete_url', async () => {
 		mockJson({ url: 'https://piefed.example/pictrs/image/abc.png' });
 		const client = createPiefedLemmyHttp('https://piefed.example');
-		const res = await client.uploadImage({ image: new File(['x'], 'pic.png') });
+		const res = await client.uploadImage({ image: new NodeFile(['x'], 'pic.png') as unknown as File });
 		expect(res.msg).toBe('ok');
 		expect(res.url).toBe('https://piefed.example/pictrs/image/abc.png');
 		expect('delete_url' in res).toBe(false);
