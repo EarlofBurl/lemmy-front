@@ -21,7 +21,7 @@
 			<p class="filter-hint">
 				{#if isTauri}
 					OS notifications on your desktop while the app window is not focused.
-					{#if notifPermission === 'denied'}Blocked in the OS — allow notifications for lemmy-front in your system
+					{#if notifPermission === 'denied'}Blocked in the OS — allow notifications for Fedi-Front in your system
 						settings.{/if}
 				{:else if typeof Notification !== 'undefined'}
 					Browser notifications while this site is open in a tab (fully closed tabs would need web push, which is not
@@ -113,7 +113,7 @@
 			await refreshNotifPermission();
 			return;
 		}
-		await sendNotification('lemmy-front test', 'If you see this, notifications work.');
+		await sendNotification('Fedi-Front test', 'If you see this, notifications work.');
 		// also drop a sample entry into the bell dropdown so the dropdown
 		// itself (click, dismiss, mark all read) can be tested right away
 		addNotification({

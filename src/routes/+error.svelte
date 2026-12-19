@@ -18,7 +18,7 @@
 
 <Title title="Error" />
 
-<Header slim={false} appName={config.siteName || 'Alexandrite'}>
+<Header slim={false} appName={config.siteName || 'Fedi-Front'}>
 	<Logo slot="logo" size="large" />
 </Header>
 

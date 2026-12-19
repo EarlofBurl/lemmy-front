@@ -6,6 +6,7 @@ import { getInstanceFromRoute } from './profile-utils';
 import { migrate } from './migrate';
 import { goto } from '$app/navigation';
 import { config } from '$lib/config';
+import { getSoftwareProfile } from '$lib/piefed/software';
 
 migrate.toProfiles();
 
@@ -188,6 +189,12 @@ export function addProfile(instance: string, person?: Person, jwt?: string, user
 				settings: getSettingsFromLocalUser(user)
 			},
 			existingIndex = profiles.findIndex((profile) => profile.id === newProfile.id);
+
+		if (getSoftwareProfile(instance).api === 'piefed-alpha' && existingIndex !== -1) {
+			// Hide-read is a local feed-only choice on PieFed. Re-authenticating
+			// must not reset it from the intentionally untouched server flag.
+			newProfile.settings.show_read_posts = profiles[existingIndex].settings.show_read_posts;
+		}
 
 		if (existingIndex === -1) {
 			profiles.push(newProfile);

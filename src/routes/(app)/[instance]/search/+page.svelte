@@ -117,13 +117,14 @@
 	} from '$lib/content-views';
 	import { navigateOnChange, parseDate } from '$lib/utils';
 	import { profile } from '$lib/profiles/profiles';
-	import { getSoftware } from '$lib/piefed/software';
+	import { getSoftwareProfile, normalizeHost, softwareProfiles } from '$lib/piefed/software';
 
 	export let data;
 
 	$: client = $profile.client;
 	$: loggedIn = $profile.loggedIn;
-	$: isPiefed = getSoftware($profile.instance) === 'piefed';
+	$: softwareProfile = $softwareProfiles[normalizeHost($profile.instance)] ?? getSoftwareProfile($profile.instance);
+	$: isPiefed = softwareProfile.software === 'piefed';
 
 	const cvStore = createContentViewStore();
 

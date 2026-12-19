@@ -1,10 +1,16 @@
 import { get } from 'svelte/store';
 import type { CommentSortType, ListingType, CommentView, PostView, SortType } from 'lemmy-js-client';
 import { profile } from './profiles/profiles';
+import { getSoftwareProfile } from './piefed/software';
+import { applyFeedOnlyReadFilter } from './feeds/posts/read-filter';
 
 export interface ApiFeedLoad {
 	postViews: PostView[];
 	commentViews: CommentView[];
+	// Counts before any client-side filter. Pagination must use these raw
+	// counts, otherwise a fully read raw page looks like the end of the feed.
+	rawPostCount: number;
+	rawCommentCount: number;
 	query: {
 		type: string;
 		sort: string;
@@ -36,7 +42,9 @@ interface FeedDataQuery {
 }
 
 export const loadFeedData = async (filters: FeedDataQuery): Promise<ApiFeedLoad> => {
-	const { client, settings } = get(profile),
+	const currentProfile = get(profile),
+		{ client, settings } = currentProfile,
+		software = getSoftwareProfile(currentProfile.instance),
 		page = Number(filters.page ?? '1'),
 		selectedType = filters.type ?? (filters.username ? 'Overview' : 'Posts'),
 		selectedListing = filters.listing,
@@ -71,26 +79,31 @@ export const loadFeedData = async (filters: FeedDataQuery): Promise<ApiFeedLoad>
 		return {
 			query: postQuery,
 			postViews: userDetails.posts,
-			commentViews: userDetails.comments
+			commentViews: userDetails.comments,
+			rawPostCount: userDetails.posts.length,
+			rawCommentCount: userDetails.comments.length
 		};
 	}
 
 	if (typePosts || typeSaved) {
-		const postViews = await client
-			.getPosts({
-				limit: 50,
-				page,
-				community_name: filters.communityName ?? undefined,
-				sort: postQuery.sort,
-				type_: postQuery.listing,
-				show_read: showRead
-			})
-			.then(({ posts }) => posts);
+		const { posts: rawPosts } = await client.getPosts({
+			limit: 50,
+			page,
+			community_name: filters.communityName ?? undefined,
+			sort: postQuery.sort,
+			type_: postQuery.listing,
+			// PieFed has no show_read query parameter and its server flag is
+			// deliberately left untouched; filter locally below instead.
+			show_read: software.api === 'piefed-alpha' ? undefined : showRead
+		});
+		const postViews = applyFeedOnlyReadFilter(rawPosts, software.api, showRead);
 
 		return {
 			postViews,
 			query: postQuery,
-			commentViews: []
+			commentViews: [],
+			rawPostCount: rawPosts.length,
+			rawCommentCount: 0
 		};
 	} else {
 		const query = {
@@ -99,17 +112,19 @@ export const loadFeedData = async (filters: FeedDataQuery): Promise<ApiFeedLoad>
 			sort: getCommentSort(selectedSort as CommentSortType)
 		};
 
+		const { comments: rawComments } = await client.getComments({
+			page,
+			sort: query.sort,
+			type_: query.listing,
+			community_name: filters.communityName ?? undefined
+		});
+
 		return {
 			postViews: [],
 			query,
-			commentViews: await client
-				.getComments({
-					page,
-					sort: query.sort,
-					type_: query.listing,
-					community_name: filters.communityName ?? undefined
-				})
-				.then(({ comments }) => comments)
+			commentViews: rawComments,
+			rawPostCount: 0,
+			rawCommentCount: rawComments.length
 		};
 	}
 };

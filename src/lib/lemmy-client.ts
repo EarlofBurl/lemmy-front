@@ -4,8 +4,20 @@ import { createAutoExpireToast } from 'sheodox-ui';
 import { getMessageFromError } from './error-messages';
 import { profile } from './profiles/profiles';
 import { get } from 'svelte/store';
-import { getSoftware } from './piefed/software';
+import { ensureSoftwareProfile, normalizeHost } from './piefed/software';
+import type { InstanceSoftwareProfile } from './piefed/types';
 import { createPiefedLemmyHttp } from './piefed/lemmy-adapter';
+
+interface LemmyClientOptions {
+	onExpire?: () => unknown;
+	useProfile?: boolean;
+	jwt?: string;
+}
+
+interface LemmyClientBundle {
+	client: LemmyHttp;
+	fetchFunction: (input: URL | RequestInfo, init?: RequestInit) => Promise<Response>;
+}
 
 function tryParse(str: string) {
 	try {
@@ -15,18 +27,47 @@ function tryParse(str: string) {
 	}
 }
 
-export const createLemmyClient = (
+export class UnsupportedApiError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'UnsupportedApiError';
+	}
+}
+
+function createLemmyClientForSoftware(
 	instanceUrl: string,
-	{ onExpire, useProfile = true, jwt }: { onExpire?: () => unknown; useProfile?: boolean; jwt?: string }
-): {
-	client: LemmyHttp;
-	fetchFunction: (input: URL | RequestInfo, init?: RequestInit) => Promise<Response>;
-} => {
-	// PoC: instances detected as PieFed use the alpha-API adapter instead of
-	// LemmyHttp. Detection defaults to 'lemmy', so existing instances are
-	// completely unaffected.
-	const host = instanceUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '');
-	if (getSoftware(host) === 'piefed') {
+	{ onExpire, useProfile = true, jwt }: LemmyClientOptions,
+	software: InstanceSoftwareProfile
+): LemmyClientBundle {
+	const host = normalizeHost(instanceUrl);
+
+	if (software.api === 'lemmy-v4') {
+		// Detection must never silently send v3 requests to a v4-only server.
+		// Client creation stays synchronous and non-throwing for profile module
+		// initialization; actual API calls reject with an actionable error.
+		const unsupported = () =>
+			Promise.reject(
+				new UnsupportedApiError(
+					`Lemmy v4${
+						software.version ? ` (${software.version})` : ''
+					} was detected on ${host}, but Fedi-Front does not support it yet.`
+				)
+			);
+		return {
+			client: new Proxy({} as LemmyHttp, {
+				get: (_target, prop: string | symbol) => {
+					// Never make the client thenable; Promise assimilation would
+					// otherwise call `then` and hang/reject unexpectedly.
+					if (prop === 'then' || typeof prop === 'symbol') return undefined;
+					if (prop === 'setJwt') return () => undefined;
+					return unsupported;
+				}
+			}),
+			fetchFunction: async () => unsupported()
+		};
+	}
+
+	if (software.software === 'piefed') {
 		// NOTE: resolve the jwt lazily (at request time), never synchronously
 		// here — profiles.ts creates clients during its own module init, and
 		// touching `profile` then would hit the temporal dead zone.
@@ -41,7 +82,7 @@ export const createLemmyClient = (
 			return fetch(input, { ...init, headers });
 		};
 		return {
-			client: createPiefedLemmyHttp(instanceUrl, resolveJwt),
+			client: createPiefedLemmyHttp(instanceUrl, resolveJwt, onExpire),
 			fetchFunction: piefedFetch
 		};
 	}
@@ -129,4 +170,56 @@ export const createLemmyClient = (
 		}),
 		fetchFunction
 	};
-};
+}
+
+/**
+ * Creates the profile client synchronously, but defers backend selection until
+ * the first API call. SvelteKit runs layout and page loads in parallel, so a
+ * synchronously selected default-Lemmy client could otherwise win the race
+ * against detection and send v3 requests to a PieFed instance.
+ */
+export function createLemmyClient(instanceUrl: string, options: LemmyClientOptions): LemmyClientBundle {
+	let bundlePromise: Promise<LemmyClientBundle> | undefined;
+
+	const getBundle = async (): Promise<LemmyClientBundle> => {
+		let pending = bundlePromise;
+		if (!pending) {
+			pending = (async () => {
+				const { profile: software } = await ensureSoftwareProfile(instanceUrl);
+				return createLemmyClientForSoftware(instanceUrl, options, software);
+			})();
+			bundlePromise = pending;
+		}
+
+		try {
+			return await pending;
+		} catch (cause) {
+			// A failed detection must not poison this client forever. Keep the
+			// identity check so an older failure cannot clear a newer retry.
+			if (bundlePromise === pending) {
+				bundlePromise = undefined;
+			}
+			throw cause;
+		}
+	};
+
+	const client = new Proxy({} as LemmyHttp, {
+		get: (_target, prop: string | symbol) => {
+			// Promise assimilation and inspection must not trigger detection or
+			// make the client thenable.
+			if (prop === 'then' || typeof prop === 'symbol') {
+				return undefined;
+			}
+			return async (...args: unknown[]) => {
+				const resolved = (await getBundle()).client;
+				const member = Reflect.get(resolved, prop) as unknown;
+				return typeof member === 'function' ? Reflect.apply(member, resolved, args) : member;
+			};
+		}
+	});
+
+	return {
+		client,
+		fetchFunction: async (input, init) => (await getBundle()).fetchFunction(input, init)
+	};
+}

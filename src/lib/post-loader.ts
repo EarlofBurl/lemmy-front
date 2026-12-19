@@ -92,8 +92,8 @@ export async function* postCommentFeedLoader(opts: PostCommentFeedLoaderOpts): A
 	// since the last page load
 	const loadedIds = opts.loadedIds ?? new Set<number>();
 
-	const postLoader = feedLoader<ApiFeedLoad>(opts.queryFn, (res) => res.postViews.length, opts.startPage),
-		commentLoader = feedLoader<ApiFeedLoad>(opts.queryFn, (res) => res.commentViews.length, opts.startPage);
+	const postLoader = feedLoader<ApiFeedLoad>(opts.queryFn, (res) => res.rawPostCount, opts.startPage),
+		commentLoader = feedLoader<ApiFeedLoad>(opts.queryFn, (res) => res.rawCommentCount, opts.startPage);
 
 	let endOfFeed = false;
 
@@ -146,7 +146,7 @@ export async function* userFeedLoader(opts: PostCommentFeedLoaderOpts & { sort: 
 	const userDataLoader = feedLoader<ApiFeedLoad>(
 		opts.queryFn,
 		(res: ApiFeedLoad) => {
-			return res.postViews.length + res.commentViews.length;
+			return res.rawPostCount + res.rawCommentCount;
 		},
 		opts.startPage
 	);

@@ -95,7 +95,7 @@
 			icon: 'shuffle',
 			as: 'a'
 		})),
-		{ text: 'About lemmy-front', icon: 'address-card', href: `/${$profile.instance}/about`, as: 'a' },
+		{ text: 'About Fedi-Front', icon: 'address-card', href: `/${$profile.instance}/about`, as: 'a' },
 		{ text: 'Help', icon: 'question-circle', href: `/${$profile.instance}/help`, as: 'a' },
 		{
 			text: 'Logout',

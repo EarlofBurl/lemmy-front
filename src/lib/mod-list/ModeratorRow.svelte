@@ -21,6 +21,7 @@
 	import { getModActionPending, getModContext } from '$lib/mod/mod-context';
 	import { getAppContext } from '$lib/app-context';
 	import { profile } from '$lib/profiles/profiles';
+	import { getSoftwareProfile, normalizeHost, profileHasCapability, softwareProfiles } from '$lib/piefed/software';
 
 	export let mod: CommunityModeratorView;
 	export let hasSeniority: boolean;
@@ -30,9 +31,12 @@
 	const { userId } = getAppContext();
 
 	$: isMe = $userId === mod.moderator.id;
+	$: softwareProfile = $softwareProfiles[normalizeHost($profile.instance)] ?? getSoftwareProfile($profile.instance);
+	$: canAddMod = profileHasCapability(softwareProfile, 'addModToCommunity');
 
 	const modAddPending = getModActionPending('add-mod', `${mod.community.id}-${mod.moderator.id}`);
 	async function removeMod() {
+		if (!canAddMod) return;
 		await modContext.addMod({
 			added: false,
 			personName: nameAtInstance(mod.moderator, mod.moderator.display_name),
@@ -51,7 +55,7 @@
 						href: `/${$profile.instance}/message/${mod.moderator.id}`
 					}
 			  ]),
-		...(!hasSeniority
+		...(!hasSeniority || !canAddMod
 			? []
 			: [
 					{

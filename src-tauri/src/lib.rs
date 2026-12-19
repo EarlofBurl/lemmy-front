@@ -9,7 +9,7 @@ pub fn run() {
 		.plugin(tauri_plugin_notification::init())
 		.setup(|app| {
 			WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-				.title("lemmy-front")
+				.title("Fedi-Front")
 				.inner_size(1280.0, 800.0)
 				.min_inner_size(800.0, 500.0)
 				.use_https_scheme(true)
@@ -22,5 +22,5 @@ pub fn run() {
 			Ok(())
 		})
 		.run(tauri::generate_context!())
-		.expect("error while running the lemmy-front desktop app");
+		.expect("error while running the Fedi-Front desktop app");
 }

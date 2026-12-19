@@ -49,7 +49,7 @@
 
 		if (latestVersion && isNewerVersion(latestVersion, currentVersion)) {
 			createPersistentToast({
-				message: `lemmy-front ${latestVersion} is available — download it from the releases page and install it over your current version. Your logins and settings are kept.`,
+				message: `Fedi-Front ${latestVersion} is available — download it from the releases page and install it over your current version. Your logins and settings are kept.`,
 				href: RELEASES_PAGE,
 				variant: 'info'
 			});

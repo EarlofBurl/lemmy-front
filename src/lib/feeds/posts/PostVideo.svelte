@@ -152,7 +152,7 @@
 			{#if facadeImageUrl}
 				<img src={facadeImageUrl} alt="" />
 			{/if}
-			<span class="play-label">Video auf der Quellseite öffnen</span>
+			<span class="play-label">Open video on the source site</span>
 		</a>
 	{/if}
 </div>

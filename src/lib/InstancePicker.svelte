@@ -50,6 +50,14 @@
 		white-space: nowrap;
 	}
 
+	.suggestion-software {
+		min-width: 3.5rem;
+		color: var(--sx-gray-transparent-lighter-text);
+		font-size: var(--sx-font-size-1);
+		font-weight: 600;
+		text-transform: uppercase;
+	}
+
 	.loading {
 		color: var(--sx-gray-transparent-lighter-text);
 		font-size: var(--sx-font-size-2);
@@ -79,7 +87,8 @@
 					>
 						<span class="suggestion-name">{suggestion.name}</span>
 						<span class="suggestion-url">{suggestion.url}</span>
-						<span class="suggestion-users">{formatUsers(suggestion.users)}</span>
+						<span class="suggestion-software">{suggestion.software === 'piefed' ? 'PieFed' : 'Lemmy'}</span>
+						<span class="suggestion-users">{formatUsers(suggestion)}</span>
 					</li>
 				{/each}
 			</ul>
@@ -92,7 +101,7 @@
 	import { getInstanceSuggestions, type InstanceSuggestion } from './instance-suggestions';
 
 	export let value = '';
-	export let placeholder = 'Your chosen Lemmy website, e.g. lemmy.ml or lemmy.world';
+	export let placeholder = 'Lemmy or PieFed instance, e.g. lemmy.world or piefed.social';
 	export let label = 'Instance';
 
 	const MAX_SUGGESTIONS = 50;
@@ -105,9 +114,12 @@
 	function onFocusIn() {
 		open = true;
 
-		// only load the instance list once it's needed (when the field is focused)
-		if (suggestions.length === 0 && !loading) {
-			loading = true;
+		// Ask on every focus; complete results are session-cached, while a
+		// partial result gets a short retry window for the failed directory.
+		if (!loading) {
+			if (suggestions.length === 0) {
+				loading = true;
+			}
 			getInstanceSuggestions()
 				.then((loaded) => (suggestions = loaded))
 				.finally(() => (loading = false));
@@ -161,10 +173,12 @@
 		}
 	}
 
-	function formatUsers(users: number): string {
+	function formatUsers(suggestion: InstanceSuggestion): string {
+		const { users, userCountType } = suggestion;
+		const label = userCountType === 'monthly' ? 'MAU' : users === 1 ? 'user' : 'users';
 		if (users >= 1000) {
-			return `${(users / 1000).toFixed(users >= 10000 ? 0 : 1)}k users`;
+			return `${(users / 1000).toFixed(users >= 10000 ? 0 : 1)}k ${label}`;
 		}
-		return `${users} users`;
+		return `${users} ${label}`;
 	}
 </script>

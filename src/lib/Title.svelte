@@ -10,7 +10,7 @@
 
 	export let title = '';
 
-	const appName = config.siteName || 'Alexandrite';
+	const appName = config.siteName || 'Fedi-Front';
 	// this is used sometimes where we don't have an app context, need a fallback
 	const { unreadCount, unreadReportCount } = getAppContext() || { loggedIn: false, unreadCount: writable(0) };
 

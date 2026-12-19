@@ -19,17 +19,20 @@
 	import Title from '$lib/Title.svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { profile } from '$lib/profiles/profiles';
+	import { getSoftwareProfile, normalizeHost, profileHasCapability, softwareProfiles } from '$lib/piefed/software';
 
+	$: softwareProfile = $softwareProfiles[normalizeHost($profile.instance)] ?? getSoftwareProfile($profile.instance);
+	$: canSaveSettings = profileHasCapability(softwareProfile, 'saveUserSettings');
 	$: loggedInTabs = $profile.jwt
 		? [
-				{ title: 'Lemmy', href: `/${$profile.instance}/settings/lemmy` },
+				...(canSaveSettings ? [{ title: 'Account', href: `/${$profile.instance}/settings/lemmy` }] : []),
 				{ title: 'Blocks', href: `/${$profile.instance}/settings/blocks` }
 		  ]
 		: [];
 
 	$: tabs = [
 		{
-			title: 'Alexandrite',
+			title: 'Fedi-Front',
 			href: `/${$profile.instance}/settings`
 		},
 		...loggedInTabs

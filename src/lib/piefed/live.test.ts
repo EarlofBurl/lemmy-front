@@ -83,6 +83,24 @@ describe.skipIf(!runLive)('piefed live smoke', () => {
 		expect(community.community_view.community.name).toBeTruthy();
 	}, 30000);
 
+	it('adapter: phase-1 read paths work through the LemmyHttp surface', async () => {
+		const client = createPiefedLemmyHttp(INSTANCE);
+
+		const communities = await client.listCommunities({ limit: 3, page: 1, sort: 'Hot', type_: 'All' });
+		console.log(`[live|adapter] communities: ${communities.communities.length}`);
+		expect(communities.communities.length).toBeGreaterThan(0);
+		expect(communities.communities[0].community.name).toBeTruthy();
+
+		const instances = await client.getFederatedInstances();
+		console.log(`[live|adapter] federated instances: ${instances.federated_instances?.linked.length ?? 0} linked`);
+		expect(instances.federated_instances).toBeTruthy();
+		expect(Array.isArray(instances.federated_instances?.linked)).toBe(true);
+
+		const metadata = await client.getSiteMetadata({ url: 'https://example.com/' });
+		console.log(`[live|adapter] metadata title: ${metadata.metadata.title}`);
+		expect(metadata.metadata).toBeTruthy();
+	}, 30000);
+
 	it('adapter: unsupported methods reject with a clear error', async () => {
 		const client = createPiefedLemmyHttp(INSTANCE);
 		await expect((client as unknown as { vote: () => Promise<void> }).vote()).rejects.toThrow(PiefedUnsupportedError);

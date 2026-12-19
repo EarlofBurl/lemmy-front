@@ -1,13 +1,24 @@
 import type { PageLoad } from './$types';
 import { get } from 'svelte/store';
 import { profile } from '$lib/profiles/profiles';
-import { getSoftware } from '$lib/piefed/software';
+import { ensureSoftwareProfile } from '$lib/piefed/software';
+import { error } from '@sveltejs/kit';
+import type { InstanceSoftwareProfile } from '$lib/piefed/types';
 
-export const load = (async ({ url, params }) => {
-	const { client, settings } = get(profile);
+export const load = (async ({ url }) => {
+	const { client, settings, instance } = get(profile);
+
+	let software: InstanceSoftwareProfile;
+	try {
+		software = (await ensureSoftwareProfile(instance)).profile;
+	} catch (cause) {
+		throw error(503, {
+			message: cause instanceof Error ? cause.message : 'Could not identify the instance software.'
+		});
+	}
 
 	// PieFed has no combined "All" search — fall back to Posts (explicit or default).
-	const isPiefed = getSoftware(params.instance) === 'piefed';
+	const isPiefed = software.software === 'piefed';
 	const requestedType = url.searchParams.get('type') || 'All';
 
 	const searchArgs = {

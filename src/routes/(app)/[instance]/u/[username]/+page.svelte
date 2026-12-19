@@ -53,7 +53,7 @@
 						<CopyableText text={userAddress} />
 					</div>
 
-					{#if isMe}
+					{#if isMe && canSaveSettings}
 						<a class="button secondary w-100 m-0 text-align-center mb-4" href="/{$profile.instance}/settings/lemmy">
 							<Icon icon="edit" /> Edit Profile
 						</a>
@@ -175,6 +175,7 @@
 	import ModlogLink from '$lib/ModlogLink.svelte';
 	import { getSettingsContext } from '$lib/settings-context';
 	import { profile } from '$lib/profiles/profiles';
+	import { getSoftwareProfile, normalizeHost, profileHasCapability, softwareProfiles } from '$lib/piefed/software';
 	import { localStorageBackedStore } from '$lib/utils';
 	import CopyableText from '$lib/CopyableText.svelte';
 	import { nameAtInstance } from '$lib/nav-utils';
@@ -199,6 +200,8 @@
 	}
 
 	$: isMe = data.personView.person.local && data.personView.person.name === $profile.username;
+	$: softwareProfile = $softwareProfiles[normalizeHost($profile.instance)] ?? getSoftwareProfile($profile.instance);
+	$: canSaveSettings = profileHasCapability(softwareProfile, 'saveUserSettings');
 	$: userAddress = '@' + nameAtInstance(data.personView.person, '', { alwaysShowInstance: true });
 	$: posts = $cvStore.filter((cv) => cv.type === 'post');
 	$: comments = $cvStore.filter((cv) => cv.type === 'comment');

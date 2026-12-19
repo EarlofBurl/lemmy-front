@@ -42,7 +42,7 @@ export function findMatchingPreset(values: ThemePresetValues): ThemePreset | und
 export const themePresets: ThemePreset[] = [
 	{
 		name: 'alexandrite',
-		label: 'Alexandrite (default)',
+		label: 'Fedi-Front (default)',
 		themeHue: 280,
 		themeSaturation: 1,
 		linkHue: 197,

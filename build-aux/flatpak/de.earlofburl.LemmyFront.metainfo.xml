@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>de.earlofburl.LemmyFront</id>
-  <name>lemmy-front</name>
-  <summary>A personal Lemmy frontend (fork of Alexandrite)</summary>
+  <name>Fedi-Front</name>
+  <summary>Fedi-Front: a personal Lemmy and PieFed frontend (fork of Alexandrite)</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>AGPL-3.0-or-later</project_license>
   <description>
     <p>
-      lemmy-front is a self-hostable frontend for Lemmy instances. It is a fork
-      of Alexandrite with additional features: scroll-based read tracking,
-      timeline persistence, rich media embedding for video platforms, multiple
-      theme presets and a login gate for public deployments.
+      Fedi-Front is a self-hostable frontend for Lemmy and PieFed instances.
+      It is a fork of Alexandrite with additional features: scroll-based read
+      tracking, timeline persistence, rich media embedding for video platforms,
+      multiple theme presets, a login gate for public deployments and a
+      multi-backend preview with per-instance capability detection.
     </p>
   </description>
   <launchable type="desktop-id">de.earlofburl.LemmyFront.desktop</launchable>
@@ -19,6 +20,7 @@
   <developer_name>EarlofBurl</developer_name>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.7" date="2026-12-19" />
     <release version="0.1.6" date="2026-12-16" />
     <release version="0.1.5" date="2026-12-14" />
     <release version="0.1.4" date="2026-12-14" />

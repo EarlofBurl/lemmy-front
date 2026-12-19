@@ -26,7 +26,7 @@ services:
       # ${VAR-default} (not ${VAR:-default}): an explicitly empty value in
       # .env keeps the upstream "any instance can be chosen" behavior
       ALEXANDRITE_FORCE_INSTANCE: ${ALEXANDRITE_FORCE_INSTANCE-lemmy.world}
-      ALEXANDRITE_SITE_NAME: ${ALEXANDRITE_SITE_NAME:-Lemmy}
+      ALEXANDRITE_SITE_NAME: ${ALEXANDRITE_SITE_NAME:-Fedi-Front}
 
   lemmy-front-proxy:
     build: proxy

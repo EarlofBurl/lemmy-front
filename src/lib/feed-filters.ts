@@ -1,4 +1,8 @@
 export type FeedType = 'top' | 'community' | 'user';
+import { ALPHA_DEFAULT_SORTS, ALPHA_POST_LIST_SORTS } from './piefed/capabilities';
+
+const ALPHA_POST_LIST_SORT_SET: ReadonlySet<string> = new Set(ALPHA_POST_LIST_SORTS);
+const ALPHA_DEFAULT_SORT_SET: ReadonlySet<string> = new Set(ALPHA_DEFAULT_SORTS);
 
 export interface FilterOption {
 	value: string;
@@ -181,6 +185,26 @@ export const PostSortOptions = [
 		label: 'Top All Time'
 	}
 ];
+
+export function postSortOptionsFor(isPiefed: boolean) {
+	return isPiefed ? PostSortOptions.filter((option) => ALPHA_POST_LIST_SORT_SET.has(option.value)) : PostSortOptions;
+}
+
+export function defaultSortOptionsFor(isPiefed: boolean) {
+	if (!isPiefed) return PostSortOptions;
+	// ALPHA_DEFAULT_SORTS also includes plain `Top`, which the shared Lemmy
+	// post-menu list does not offer. Build the settings-specific list instead
+	// of changing the existing Lemmy menu.
+	return ALPHA_DEFAULT_SORTS.map((value) => ({
+		value,
+		label: PostSortOptions.find((option) => option.value === value)?.label ?? value
+	}));
+}
+
+export function defaultSortValueFor(value: string, isPiefed: boolean): string {
+	if (!isPiefed || ALPHA_DEFAULT_SORT_SET.has(value)) return value;
+	return value.startsWith('Top') ? 'Top' : 'Hot';
+}
 
 export const CommentFeedSortOptions = [
 	{

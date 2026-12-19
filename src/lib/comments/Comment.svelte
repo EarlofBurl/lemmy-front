@@ -259,6 +259,7 @@
 	import type { CommentAPI } from './comment-utils';
 	import { getCommunityContext } from '$lib/community-context/community-context';
 	import { getSettingsContext } from '$lib/settings-context';
+	import { getSoftwareProfile, normalizeHost, profileHasCapability, softwareProfiles } from '$lib/piefed/software';
 
 	const dispatch = createEventDispatcher<{
 		collapse: number;
@@ -290,6 +291,11 @@
 	const { checkUnread, siteMeta } = getAppContext();
 	$: client = $profile.client;
 	$: jwt = $profile.jwt;
+	$: softwareProfile = $softwareProfiles[normalizeHost($profile.instance)] ?? getSoftwareProfile($profile.instance);
+	$: canReport = profileHasCapability(softwareProfile, 'createCommentReport');
+	$: canModerate = ['distinguishComment', 'removeComment', 'banFromCommunity', 'addModToCommunity', 'getModlog'].every(
+		(method) => profileHasCapability(softwareProfile, method)
+	);
 
 	$: myComment = contentView.view.creator.local && contentView.view.creator.name === $profile.username;
 
@@ -316,9 +322,9 @@
 	let showReportModal = false;
 	let replyForm: HTMLFormElement;
 	let editForm: HTMLFormElement;
-	$: isAdmin = $siteMeta.admins.some(
-		(admin) => admin.person.actor_id === $siteMeta.my_user?.local_user_view.person.actor_id
-	);
+	$: isAdmin =
+		canModerate &&
+		$siteMeta.admins.some((admin) => admin.person.actor_id === $siteMeta.my_user?.local_user_view.person.actor_id);
 	$: replyState = createStatefulForm(replyForm, replySubmit);
 	$: editState = createStatefulForm(editForm, editSubmit);
 	$: voteState = createStatefulAction<number>(async (score) => {
@@ -384,7 +390,7 @@
 		document.getElementById(`comment-${parentCommentId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 	}
 	$: isCommunityModerator =
-		$siteMeta.my_user?.moderates?.some((m) => m.community.id === contentView.communityId) ?? false;
+		canModerate && ($siteMeta.my_user?.moderates?.some((m) => m.community.id === contentView.communityId) ?? false);
 	const { weaklyGetCommunity } = getCommunityContext();
 	// this should already be retrieved by the postpage
 	$: communityName = nameAtInstance(contentView.view.community);
@@ -565,11 +571,13 @@
 				icon: 'message'
 			});
 
-			options.push({
-				text: 'Report',
-				icon: 'flag',
-				click: () => (showReportModal = true)
-			});
+			if (canReport) {
+				options.push({
+					text: 'Report',
+					icon: 'flag',
+					click: () => (showReportModal = true)
+				});
+			}
 
 			options.push({
 				text: 'Block user',

@@ -60,7 +60,7 @@
 						text="Edit"
 					/>
 					<IconButton icon="trash-can" small on:click={onDelete} text="Delete" />
-				{:else}
+				{:else if canReport}
 					<IconButton icon="flag" small on:click={() => (showReportModal = true)} text="Report" />
 				{/if}
 
@@ -108,6 +108,7 @@
 	import { profile } from './profiles/profiles';
 	import { getContentViewStore, messageViewToContentView } from './content-views';
 	import { createStatefulAction } from './utils';
+	import { getSoftwareProfile, normalizeHost, profileHasCapability, softwareProfiles } from '$lib/piefed/software';
 
 	export let privateMessageView: PrivateMessageView;
 
@@ -134,6 +135,8 @@
 
 	$: client = $profile.client;
 	$: jwt = $profile.jwt;
+	$: softwareProfile = $softwareProfiles[normalizeHost($profile.instance)] ?? getSoftwareProfile($profile.instance);
+	$: canReport = profileHasCapability(softwareProfile, 'createPrivateMessageReport');
 	$: toMe = privateMessageView.recipient.local && privateMessageView.recipient.name === $profile.username;
 	$: otherPerson = toMe ? privateMessageView.creator : privateMessageView.recipient;
 

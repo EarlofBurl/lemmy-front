@@ -6,7 +6,7 @@
 
 <Toasts />
 
-<Header slim={true} appName={config.siteName || 'Alexandrite'} href="/">
+<Header slim={true} appName={config.siteName || 'Fedi-Front'} href="/">
 	<Logo slot="logo" />
 	<div slot="headerEnd" class="f-row align-items-center">
 		<WindowControls />

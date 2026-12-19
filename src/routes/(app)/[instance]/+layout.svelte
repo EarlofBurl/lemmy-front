@@ -126,7 +126,7 @@
 		opacity: 0.7;
 		margin: 0;
 	}
-	.piefed-banner {
+	.detection-banner {
 		position: fixed;
 		top: var(--app-header-height);
 		left: 0;
@@ -278,10 +278,10 @@
 	</div>
 </Header>
 
-{#if isPiefed}
-	<div class="piefed-banner">
-		<strong>PieFed PoC:</strong> Diese Instanz läuft über den PieFed-Adapter — Lesen, Login und Feeds funktionieren, viele
-		andere Funktionen (Voten, Kommentieren, Modlog, …) noch nicht.
+{#if softwareProfile.warning}
+	<div class="detection-banner" role="status">
+		<strong>Detection warning:</strong>
+		{softwareProfile.warning}
 	</div>
 {/if}
 
@@ -359,7 +359,7 @@
 	} from '$lib/notifications';
 	import { checkScoreMilestones } from '$lib/milestones';
 	import { resyncReadStates } from '$lib/feeds/posts/scroll-read';
-	import { getSoftware } from '$lib/piefed/software';
+	import { getSoftwareProfile, normalizeHost, profileHasCapability, softwareProfiles } from '$lib/piefed/software';
 	import { AlexandriteSettingsDefaults } from '$lib/settings-context';
 	import {
 		colorScheme,
@@ -384,8 +384,10 @@
 
 	$: client = $profile.client;
 	$: jwt = $profile.jwt;
-	// PoC: banner when this instance runs PieFed (read-only adapter)
-	$: isPiefed = getSoftware($profile.instance) === 'piefed';
+	$: softwareProfile = $softwareProfiles[normalizeHost($profile.instance)] ?? getSoftwareProfile($profile.instance);
+	$: isPiefed = softwareProfile.software === 'piefed';
+	$: canModerate =
+		profileHasCapability(softwareProfile, 'getModlog') && profileHasCapability(softwareProfile, 'getReportCount');
 	$: currentNotificationScope = notificationAccountScope($profile.instance, $profile.username);
 	// Read milestones remain available under Inbox → Upvotes, but must not
 	// clutter the bell or come back as unread after a fresh login.
@@ -412,7 +414,7 @@
 		$headerSearchType = 'Posts';
 	}
 
-	$: isModerator = ($siteMeta.my_user?.moderates.length ?? 0) > 0;
+	$: isModerator = canModerate && ($siteMeta.my_user?.moderates.length ?? 0) > 0;
 
 	beforeNavigate((navigation) => {
 		clearTimeout(showOverlayTimeout);
@@ -536,13 +538,16 @@
 	}
 
 	async function checkUnreadReports() {
-		if (!jwt || !isModerator) {
+		if (!jwt || !isModerator || !canModerate) {
 			return;
 		}
 
-		const unread = await client.getReportCount({});
-
-		$unreadReportCount = unread.post_reports + unread.comment_reports;
+		try {
+			const unread = await client.getReportCount({});
+			$unreadReportCount = unread.post_reports + unread.comment_reports;
+		} catch {
+			// Unsupported/rate-limited/offline — the next poll may retry.
+		}
 	}
 
 	async function checkMilestones() {

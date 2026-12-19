@@ -45,6 +45,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: desktop-v__VERSION__
-          releaseName: 'lemmy-front desktop v__VERSION__'
-          releaseBody: 'Desktop builds: .deb and Flatpak for Linux, NSIS setup for Windows.'
+          releaseName: 'Fedi-Front desktop v__VERSION__'
+          releaseBody: 'Fedi-Front desktop with Lemmy v3 and the PieFed Alpha preview. See the README support matrix for current backend limitations. Linux .deb, Windows NSIS and a separately attached Flatpak bundle.'
           releaseDraft: true

@@ -60,7 +60,9 @@
 						{@const contentView = $cvStore[index]}
 						{@const lastOfList = index + 1 === $cvStore.length}
 						{#if contentView.type === 'post'}
-							<div use:markReadOnScroll={{ postView: contentView.view, store: cvStore, enabled: $markReadOnScrollSetting }}>
+							<div
+								use:markReadOnScroll={{ postView: contentView.view, store: cvStore, enabled: $markReadOnScrollSetting }}
+							>
 								<PostLayout
 									postView={contentView.view}
 									on:overlay
@@ -91,7 +93,7 @@
 		type FeedType,
 		UserFeedTypeOptions,
 		ListingOptions,
-		PostSortOptions,
+		postSortOptionsFor,
 		UserSortOptions
 	} from '$lib/feed-filters';
 	import VirtualFeed from '$lib/VirtualFeed.svelte';
@@ -107,6 +109,7 @@
 	import type { PostLayoutAPI } from './post-utils';
 	import { getAppContext } from '$lib/app-context';
 	import { markReadOnScroll } from './scroll-read';
+	import { getSoftwareProfile, normalizeHost, softwareProfiles } from '$lib/piefed/software';
 
 	export let isMyFeed = false;
 	export let feedType: FeedType;
@@ -121,9 +124,10 @@
 	const { postPreviewLayout, markReadOnScroll: markReadOnScrollSetting } = getSettingsContext();
 	const { siteMeta } = getAppContext();
 	// which filters should be shown for this type of content
+	$: softwareProfile = $softwareProfiles[normalizeHost($profile.instance)] ?? getSoftwareProfile($profile.instance);
 	$: typeOptions = getTypeOptions(feedType);
 	$: listingOptions = getListingOptions(feedType);
-	$: sortOptions = getSortOptions(feedType, selectedType);
+	$: sortOptions = getSortOptions(feedType, selectedType, softwareProfile.software === 'piefed');
 
 	// forward up a couple things from the VirtualFeed, so PostsPage can handle hotkeys
 	export let viewportTopIndex: number;
@@ -161,7 +165,7 @@
 		}
 	}
 
-	function getSortOptions(feedType: FeedType, selectedType: string) {
+	function getSortOptions(feedType: FeedType, selectedType: string, isPiefed: boolean) {
 		if (feedType === 'user') {
 			return UserSortOptions;
 		}
@@ -169,7 +173,7 @@
 			// case 'Comments':
 			// 	return CommentSortOptions;
 			default:
-				return PostSortOptions;
+				return postSortOptionsFor(isPiefed);
 		}
 	}
 </script>

@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=lemmy-front
-GenericName=Lemmy Client
-Comment=A personal Lemmy frontend (fork of Alexandrite)
+Name=Fedi-Front
+GenericName=Fediverse Client
+Comment=Fedi-Front: a personal Lemmy and PieFed frontend (fork of Alexandrite)
 Exec=lemmy-front
 Icon=de.earlofburl.LemmyFront
 Terminal=false
 Categories=Network;
-Keywords=Lemmy;Fediverse;Forum;
+Keywords=Lemmy;PieFed;Fediverse;Forum;
 StartupWMClass=lemmy-front

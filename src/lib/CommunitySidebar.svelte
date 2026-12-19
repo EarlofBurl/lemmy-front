@@ -61,7 +61,7 @@
 											</li>
 										{/each}
 									</ul>
-									{#if userModerates && !userIsHeadMod}
+									{#if userModerates && canAddMod && !userIsHeadMod}
 										<Stack dir="r" justify="end">
 											<BusyButton small icon="user-minus" busy={$userModResignPending} on:click={resignFromModTeam}
 												>Leave Mod Team</BusyButton
@@ -95,6 +95,7 @@
 	import { readable } from 'svelte/store';
 	import { localStorageBackedStore } from './utils';
 	import CopyableText from './CopyableText.svelte';
+	import { getSoftwareProfile, normalizeHost, profileHasCapability, softwareProfiles } from '$lib/piefed/software';
 
 	export let communityName: string;
 
@@ -105,6 +106,8 @@
 	$: moderators = $communityRes?.moderators;
 	$: communityHref = community ? `/${$profile.instance}/c/${nameAtInstance(community)}` : '';
 	$: userModerates = moderators?.some((mod) => mod.moderator.id === $siteMeta.my_user?.local_user_view.person.id);
+	$: softwareProfile = $softwareProfiles[normalizeHost($profile.instance)] ?? getSoftwareProfile($profile.instance);
+	$: canAddMod = profileHasCapability(softwareProfile, 'addModToCommunity');
 	$: userIsHeadMod = moderators?.[0]?.moderator.id === $userId;
 	$: warnModlog = userModerates ? $showModlogWarningModerated : $showModlogWarning;
 	$: communityStats = [
@@ -161,7 +164,7 @@
 		: readable(false);
 
 	async function resignFromModTeam() {
-		if (!community) {
+		if (!community || !canAddMod) {
 			return;
 		}
 		const communityName = nameAtInstance(community, community.title);

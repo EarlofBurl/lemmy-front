@@ -96,7 +96,7 @@
 </style>
 
 <svelte:head>
-	<title>PieFed PoC — lemmy-front</title>
+	<title>PieFed PoC — Fedi-Front</title>
 </svelte:head>
 
 <main class="poc">

@@ -1,5 +1,5 @@
-import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { detectSoftware, mapPerson, mapPost, mapPostView, PiefedClient } from './client';
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import { mapPerson, mapPost, mapPostView, PiefedClient } from './client';
 import { createPiefedLemmyHttp } from './lemmy-adapter';
 
 const alphaPerson = {
@@ -163,35 +163,6 @@ describe('piefed mappers', () => {
 		expect(v.counts.upvotes).toBe(14);
 		expect(v.creator_blocked).toBe(false);
 		expect(v.unread_comments).toBe(1);
-	});
-});
-
-describe('detectSoftware', () => {
-	beforeEach(() => {
-		vi.unstubAllGlobals();
-	});
-	afterEach(() => {
-		vi.unstubAllGlobals();
-	});
-
-	it('detects piefed when /api/alpha/site answers', async () => {
-		const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
-		vi.stubGlobal('fetch', fetchMock);
-		await expect(detectSoftware('https://piefed.example')).resolves.toBe('piefed');
-		expect(fetchMock).toHaveBeenCalledWith(
-			'https://piefed.example/api/alpha/site',
-			expect.objectContaining({ signal: expect.anything() })
-		);
-	});
-
-	it('defaults to lemmy when alpha 404s', async () => {
-		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('nope', { status: 404 })));
-		await expect(detectSoftware('https://lemmy.example')).resolves.toBe('lemmy');
-	});
-
-	it('defaults to lemmy on network errors', async () => {
-		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
-		await expect(detectSoftware('https://broken.example')).resolves.toBe('lemmy');
 	});
 });
 

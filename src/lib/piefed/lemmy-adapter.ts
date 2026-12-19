@@ -8,19 +8,30 @@
  * in the UI comes later, for the PoC a loud error beats silent breakage.
  */
 import type {
+	BlockCommunity,
+	BlockInstance,
+	BlockPerson,
 	CommentReply,
 	CommentReplyView,
 	CommunityAggregates,
 	CommunityModeratorView,
 	CommunityView,
+	CreatePrivateMessage,
+	DeleteComment,
+	DeletePost,
+	DeletePrivateMessage,
+	EditPrivateMessage,
+	FollowCommunity,
 	GetCommentsResponse,
 	GetCommunityResponse,
 	GetPersonDetailsResponse,
 	GetPostResponse,
 	GetPostsResponse,
+	GetSiteMetadata,
 	GetSiteResponse,
 	GetUnreadCountResponse,
 	LemmyHttp,
+	ListCommunities,
 	LocalUser,
 	Login,
 	LoginResponse,
@@ -30,7 +41,8 @@ import type {
 	PersonMentionView,
 	PersonView,
 	PrivateMessage,
-	PrivateMessageView
+	PrivateMessageView,
+	SaveUserSettings
 } from 'lemmy-js-client';
 import {
 	PiefedClient,
@@ -38,6 +50,7 @@ import {
 	mapCommentCounts,
 	mapCommunity,
 	mapPerson,
+	mapSite,
 	mapPost,
 	mapPostView,
 	mapCommentView,
@@ -46,8 +59,10 @@ import {
 	type AlphaSearchResponse,
 	type AlphaMyUserResponse,
 	type AlphaPersonViewRaw,
-	type AlphaPrivateMessageView
+	type AlphaPrivateMessageView,
+	type PiefedApiError
 } from './client';
+import type { PiefedMethod } from './capabilities';
 
 export class PiefedUnsupportedError extends Error {
 	constructor(method: string) {
@@ -110,7 +125,8 @@ function mapMyUser(me: AlphaMyUserResponse): MyUserInfo {
 		default_listing_type: (lu.default_listing_type as LocalUser['default_listing_type']) ?? 'All',
 		interface_language: (lu.interface_language as string) ?? 'en',
 		show_avatars: (lu.show_avatars as boolean) ?? true,
-		send_notifications_to_email: (lu.send_notifications_to_email as boolean) ?? false,
+		// alpha stores this as email_unread; keep the old field as fallback
+		send_notifications_to_email: (lu.email_unread as boolean) ?? (lu.send_notifications_to_email as boolean) ?? false,
 		show_scores: (lu.show_scores as boolean) ?? true,
 		show_bot_accounts: (lu.show_bot_accounts as boolean) ?? true,
 		show_read_posts: (lu.show_read_posts as boolean) ?? true,
@@ -225,31 +241,38 @@ function mapPrivateMessageView(v: AlphaPrivateMessageView): PrivateMessageView {
 	};
 }
 
-/**
- * Wraps a PiefedClient so it can be used wherever the app expects a
- * LemmyHttp. Unsupported methods throw PiefedUnsupportedError.
- */
-export function createPiefedLemmyHttp(baseUrl: string, getJwt?: () => string | undefined): LemmyHttp {
-	const client = new PiefedClient(baseUrl);
-	// NOTE: getJwt is only ever evaluated at call time (in the proxy below),
-	// never during creation — profiles.ts creates clients during its own
-	// module init, and resolving the profile store then would hit the TDZ.
+type SupportedFn = (...args: never[]) => Promise<unknown>;
 
-	const supported: Record<string, (...args: never[]) => Promise<unknown>> = {
+/**
+ * The implemented LemmyHttp surface. Keyed by PiefedMethod so TypeScript
+ * rejects missing methods and typos (extra keys fail the object-literal
+ * check); unit tests additionally compare the runtime keys with
+ * PIEFED_SUPPORTED_METHODS.
+ *
+ * NOTE: getJwt is only ever evaluated at call time (in the proxy below),
+ * never during creation — profiles.ts creates clients during its own
+ * module init, and resolving the profile store then would hit the TDZ.
+ */
+export function buildSupportedMethods(
+	client: PiefedClient,
+	getJwt?: () => string | undefined
+): Record<PiefedMethod, SupportedFn> {
+	return {
 		login: async (form: Login): Promise<LoginResponse> => {
 			const res = await client.login(form.username_or_email, form.password);
 			return { jwt: res.jwt, registration_created: false, verify_email_sent: false };
 		},
 		getSite: async (): Promise<GetSiteResponse> => {
-			const site = await client.getSite();
-			if (getJwt?.()) {
-				try {
-					const me = await client.getMyUser();
-					site.my_user = mapMyUser(me);
-				} catch {
-					// token invalid/expired — leave my_user unset, the app
-					// treats that as "session expired"
-				}
+			const res = await client.getAlphaSite();
+			const site = mapSite(res);
+			if (res.my_user) {
+				// Prefer the atomic site response. A separate /user/me failure must
+				// not turn a valid session into a false expiration/logout.
+				site.my_user = mapMyUser(res.my_user);
+			} else if (getJwt?.()) {
+				// Older alpha versions need the fallback. Errors propagate: only
+				// the API's 401/not_logged_in handling may expire the session.
+				site.my_user = mapMyUser(await client.getMyUser());
 			}
 			return site;
 		},
@@ -423,17 +446,116 @@ export function createPiefedLemmyHttp(baseUrl: string, getJwt?: () => string | u
 		editComment: async (form: { comment_id: number; content: string; language_id?: number }) => {
 			const res = await client.editComment(form);
 			return { comment_view: mapCommentView(res.comment_view), recipient_ids: res.recipient_ids ?? [] };
+		},
+		// phase-1 core (contracts verified against the alpha 1.9 OpenAPI specs)
+		followCommunity: async (form: FollowCommunity) => {
+			const res = await client.followCommunity(form);
+			return {
+				community_view: mapCommunityView(res.community_view),
+				discussion_languages: res.discussion_languages ?? []
+			};
+		},
+		listCommunities: async (form: ListCommunities) => {
+			// sort is normalized onto the alpha enum inside the client
+			const res = await client.listCommunities(form);
+			return { communities: (res.communities ?? []).map(mapCommunityView) };
+		},
+		getFederatedInstances: async () => {
+			const res = await client.getFederatedInstances();
+			const fi = res.federated_instances;
+			// alpha instances carry no federation_state (optional in the lemmy type)
+			return {
+				federated_instances: {
+					linked: fi?.linked ?? [],
+					allowed: fi?.allowed ?? [],
+					blocked: fi?.blocked ?? []
+				}
+			};
+		},
+		getSiteMetadata: async (form: GetSiteMetadata) => {
+			const res = await client.getSiteMetadata(form);
+			// alpha SiteMetadataView has no content_type (optional in LinkMetadata)
+			return { metadata: { ...res.metadata } };
+		},
+		uploadImage: async (form: { image: File | Blob }) => {
+			// browser-only PoC: the app always passes a File (lemmy-js-client's
+			// UploadImage also allows a Node Buffer, which never occurs here)
+			const res = await client.uploadImage(form);
+			// pictrs-compatible shape minus delete_url: alpha has no token-based
+			// delete URL (POST /image/delete takes the file instead), and the app
+			// no-ops the delete button when delete_url is absent — do not fabricate one
+			return { msg: 'ok', url: res.url };
+		},
+		blockPerson: async (form: BlockPerson) => {
+			const res = await client.blockPerson(form);
+			return { person_view: mapPersonView(res.person_view), blocked: res.blocked };
+		},
+		blockCommunity: async (form: BlockCommunity) => {
+			const res = await client.blockCommunity(form);
+			return { community_view: mapCommunityView(res.community_view), blocked: res.blocked };
+		},
+		blockInstance: async (form: BlockInstance) => {
+			const res = await client.blockInstance(form);
+			// lemmy-js-client 0.19.6 BlockInstanceResponse is {blocked} only — exact match
+			return { blocked: res.blocked };
+		},
+		deletePost: async (form: DeletePost) => {
+			const res = await client.deletePost(form);
+			return { post_view: mapPostView(res.post_view) };
+		},
+		deleteComment: async (form: DeleteComment) => {
+			const res = await client.deleteComment(form);
+			// lemmy CommentResponse requires recipient_ids; alpha omits them
+			return { comment_view: mapCommentView(res.comment_view), recipient_ids: res.recipient_ids ?? [] };
+		},
+		deletePrivateMessage: async (form: DeletePrivateMessage) => {
+			const res = await client.deletePrivateMessage(form);
+			return { private_message_view: mapPrivateMessageView(res.private_message_view) };
+		},
+		createPrivateMessage: async (form: CreatePrivateMessage) => {
+			const res = await client.createPrivateMessage(form);
+			return { private_message_view: mapPrivateMessageView(res.private_message_view) };
+		},
+		editPrivateMessage: async (form: EditPrivateMessage) => {
+			const res = await client.editPrivateMessage(form);
+			return { private_message_view: mapPrivateMessageView(res.private_message_view) };
+		},
+		saveUserSettings: async (form: SaveUserSettings) => {
+			// the client maps the form onto the alpha body (omitting
+			// show_read_posts and other unsupported fields); alpha answers
+			// {my_user}, Lemmy expects a plain SuccessResponse
+			await client.saveUserSettings(form);
+			return { success: true };
 		}
 	};
+}
+
+/**
+ * Wraps a PiefedClient so it can be used wherever the app expects a
+ * LemmyHttp. Unsupported methods throw PiefedUnsupportedError.
+ *
+ * `onExpire` (optional third arg) is invoked when the API reports an
+ * expired/invalid session (HTTP 401 or error code `not_logged_in`).
+ * Wiring it into lemmy-client.ts is left to the parent change.
+ */
+export function createPiefedLemmyHttp(
+	baseUrl: string,
+	getJwt?: () => string | undefined,
+	onExpire?: (error: PiefedApiError) => void
+): LemmyHttp {
+	const client = new PiefedClient(baseUrl);
+	client.onExpire = onExpire;
+	const supported = buildSupportedMethods(client, getJwt);
 
 	return new Proxy({} as LemmyHttp, {
-		get(_target, prop: string) {
+		get(_target, prop: string | symbol) {
+			if (prop === 'then' || typeof prop === 'symbol') return undefined;
 			if (prop === 'setJwt') {
 				return (token: string | undefined) => client.setJwt(token);
 			}
 			// refresh the token at call time (login rotates it)
 			client.setJwt(getJwt?.());
-			const fn = supported[prop];
+			const fn = supported[prop as PiefedMethod];
 			if (fn) {
 				return fn;
 			}

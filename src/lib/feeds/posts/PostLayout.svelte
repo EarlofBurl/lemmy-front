@@ -208,6 +208,7 @@
 	import PostCommentCount from './PostCommentCount.svelte';
 	import { getCommunityContext } from '$lib/community-context/community-context';
 	import { goto } from '$app/navigation';
+	import { getSoftwareProfile, normalizeHost, profileHasCapability, softwareProfiles } from '$lib/piefed/software';
 
 	export let postView: PostView;
 	export let readOnly = false;
@@ -240,16 +241,26 @@
 	$: jwt = $profile.jwt;
 	$: loggedIn = $profile.loggedIn;
 	$: username = $profile.username;
+	$: softwareProfile = $softwareProfiles[normalizeHost($profile.instance)] ?? getSoftwareProfile($profile.instance);
+	$: canReport = profileHasCapability(softwareProfile, 'createPostReport');
+	$: canModerate = [
+		'featurePost',
+		'lockPost',
+		'removePost',
+		'banFromCommunity',
+		'addModToCommunity',
+		'getModlog'
+	].every((method) => profileHasCapability(softwareProfile, method));
 	$: probablyImage = hasImageExtension(postView.post.url || '');
 	$: hasBody = !!postView.post.body;
 	$: hasEmbedText = !!postView.post.embed_title;
 	$: hasEmbeddableContent = probablyImage || hasBody || hasEmbedText;
 	$: isMyPost = postView.creator.local && postView.creator.name === username;
 	$: isCommunityModerator =
-		$siteMeta.my_user?.moderates?.some((m) => m.community.id === postView.community.id) ?? false;
-	$: isAdmin = $siteMeta.admins.some(
-		(admin) => admin.person.actor_id === $siteMeta.my_user?.local_user_view.person.actor_id
-	);
+		canModerate && ($siteMeta.my_user?.moderates?.some((m) => m.community.id === postView.community.id) ?? false);
+	$: isAdmin =
+		canModerate &&
+		$siteMeta.admins.some((admin) => admin.person.actor_id === $siteMeta.my_user?.local_user_view.person.actor_id);
 	$: isAdminOfCommunity = isAdmin && postView.community.local;
 	$: communityName = nameAtInstance(postView.community);
 	$: community = weaklyGetCommunity(communityName);
@@ -454,12 +465,14 @@
 				href: `/${$profile.instance}/message/${postView.creator.id}`,
 				icon: 'message'
 			});
-			options.push({
-				text: 'Report Post',
-				click: () => (showReportModal = true),
-				icon: 'flag',
-				busy: $reportState.busy
-			});
+			if (canReport) {
+				options.push({
+					text: 'Report Post',
+					click: () => (showReportModal = true),
+					icon: 'flag',
+					busy: $reportState.busy
+				});
+			}
 			options.push({
 				text: 'Block user',
 				icon: 'user-slash',
