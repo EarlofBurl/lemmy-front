@@ -58,6 +58,7 @@ Fedi-Front detects and validates the backend per instance. Capabilities are deri
 - The Alpha site response does not expose global post/comment counts, so those sidebar counters can show zero. User lookup by username can also be flaky on some Alpha versions; ID-based lookup is preferred where available.
 - Lemmy v4 is detected and labelled, but a v4-only instance is rejected with an explanatory message rather than receiving v3 requests. Dual v3/v4 instances continue to use v3.
 - The visible product name is **Fedi-Front**. Existing `ALEXANDRITE_` environment variables, storage keys, the Tauri package/product name and identifier, Flatpak app ID, repository URLs and GHCR image names remain unchanged so current logins, settings and deb/NSIS/Flatpak updates keep working. Upstream Alexandrite attribution is preserved.
+- The GUI is English only. PieFed preview information appears during instance selection/login and in account settings, not as a permanent feed banner.
 
 Please use the [backend issue template](.github/ISSUE_TEMPLATE/backend-issue.md) and include the instance, detected software/version, expected action and actual error. This helps separate core bugs from backend capability gaps without turning every request into a new feature.
 
@@ -209,19 +210,16 @@ Prebuilt bundles are attached to the [GitHub releases](https://github.com/Earlof
 ### Build it yourself
 
 - **Windows**: `npm ci && npx tauri build` — needs the Rust MSVC toolchain and the Visual Studio Build Tools (VCTools workload).
-- **Linux (Flatpak)**: the manifest builds from a source tarball at `/tmp/lemmy-front-src.tar` — **create it fresh from your working tree before every build** (a stale tarball silently builds old code), then run the builder:
+- **Linux (Flatpak)**: the manifest builds from a source tarball at `/tmp/lemmy-front-src.tar` — **create it fresh from the commit you want to ship** (a stale tarball silently builds old code), then run the builder. The `/tmp` filesystem mapping allows the builder sandbox to read the tarball and write its build directories:
   ```bash
-  tar -cf /tmp/lemmy-front-src.tar \
-    --exclude=./node_modules --exclude=./.git --exclude=./.svelte-kit \
-    --exclude=./build --exclude=./src-tauri/target \
-    -C . .
-  flatpak run org.flatpak.Builder --user --install-deps-from=flathub \
+  git archive --format=tar --prefix=./ -o /tmp/lemmy-front-src.tar HEAD
+  flatpak run --filesystem=/tmp org.flatpak.Builder --user --install-deps-from=flathub \
     --force-clean --state-dir=/tmp/.flatpak-builder \
     --repo=/tmp/lf-repo /tmp/lf-build \
     build-aux/flatpak/de.earlofburl.LemmyFront.json
   flatpak build-bundle /tmp/lf-repo lemmy-front_x86_64.flatpak de.earlofburl.LemmyFront stable
   ```
-  Verify the built version via the metainfo before shipping: `grep -o 'version="[^"]*"' /tmp/lf-build/files/share/metainfo/de.earlofburl.LemmyFront.metainfo.xml | head -1`
+  Verify the built release via the metainfo before shipping: `grep -m1 -o '<release version="[^"]*"' /tmp/lf-build/files/share/metainfo/de.earlofburl.LemmyFront.metainfo.xml`
 - **Local development**: `npx tauri dev` starts the app with the Vite dev server; `npm run desktop` wraps `tauri build`.
 
 Releases: pushing a tag `desktop-v*` triggers the [Desktop workflow](.github/workflows/desktop.yml), which builds the Windows NSIS setup and a `.deb` and uploads them to a draft GitHub release. The Flatpak bundle is built locally with `org.flatpak.Builder` (see above) and attached to the release by hand — the CI’s old flatpak-builder trips over its rofiles-fuse setup during `npm ci`. First-party icons are generated from the fork logo in `src-tauri/icons/`.
