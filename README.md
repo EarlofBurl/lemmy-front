@@ -1,6 +1,7 @@
 <div align="center">
 	<img src="static/logo.svg?sanitize=true" width="160" height="160" alt="logo">
 	<h1>Fedi-Front</h1>
+	<p><a href="https://lemmy.world/c/Fedi_Front">Join the Fedi-Front community on Lemmy</a></p>
 </div>
 
 **Fedi-Front** is a personal, self-hosted web UI for [Lemmy](https://join-lemmy.org/) and [PieFed](https://join.piefed.social/) — a **fork of [Alexandrite](https://github.com/sheodox/alexandrite)** by [sheodox](https://github.com/sheodox).
