@@ -93,6 +93,11 @@ export const SearchTypeOptions = [
 	}
 ];
 
+// PieFed rejects type_=All in search — don't offer it there.
+export function searchTypeOptionsFor(isPiefed: boolean) {
+	return isPiefed ? SearchTypeOptions.filter((o) => o.value !== 'All') : SearchTypeOptions;
+}
+
 export const ListingOptions = (loggedIn: boolean, showModView?: boolean) => [
 	{
 		value: 'Subscribed',

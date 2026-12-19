@@ -24,7 +24,7 @@
 			<Search value={data.query.q} name="q" label="Search Terms" placeholder="Search" />
 			<Stack gap={4} align="center" dir="r">
 				<Select label="Type" name="type" required value={data.query.type}>
-					{#each SearchTypeOptions as opt}
+					{#each searchTypeOptionsFor(isPiefed) as opt}
 						<option value={opt.value}>{opt.label}</option>
 					{/each}
 				</Select>
@@ -91,7 +91,7 @@
 	import ContentViewProvider from '$lib/ContentViewProvider.svelte';
 	import CommunityHeader from '$lib/feeds/posts/CommunityHeader.svelte';
 	import UserHeader from '$lib/feeds/posts/UserHeader.svelte';
-	import { SearchTypeOptions, ListingOptions, SearchSortOptions } from '$lib/feed-filters';
+	import { searchTypeOptionsFor, ListingOptions, SearchSortOptions } from '$lib/feed-filters';
 	import Comment from '$lib/comments/Comment.svelte';
 	import CommunityCard from '$lib/CommunityCard.svelte';
 	import type { PageData } from './$types';
@@ -117,11 +117,13 @@
 	} from '$lib/content-views';
 	import { navigateOnChange, parseDate } from '$lib/utils';
 	import { profile } from '$lib/profiles/profiles';
+	import { getSoftware } from '$lib/piefed/software';
 
 	export let data;
 
 	$: client = $profile.client;
 	$: loggedIn = $profile.loggedIn;
+	$: isPiefed = getSoftware($profile.instance) === 'piefed';
 
 	const cvStore = createContentViewStore();
 

@@ -165,7 +165,7 @@
 				title="What to search for"
 				bind:value={$headerSearchType}
 			>
-				{#each SearchTypeOptions as opt}
+				{#each searchTypeOptionsFor(isPiefed) as opt}
 					<option value={opt.value}>{opt.label}</option>
 				{/each}
 			</select>
@@ -338,7 +338,7 @@
 	import HeaderUserMenu from './HeaderUserMenu.svelte';
 	import WindowControls from '$lib/WindowControls.svelte';
 	import { localStorageBackedStore, toRelativeTime } from '$lib/utils';
-	import { SearchTypeOptions } from '$lib/feed-filters';
+	import { searchTypeOptionsFor } from '$lib/feed-filters';
 	import UpdateCheck from '$lib/UpdateCheck.svelte';
 	import {
 		notifyNewUnread,
@@ -395,6 +395,11 @@
 	// the search type picked in the header search bar, persisted so the
 	// header keeps showing the type you usually search for
 	const headerSearchType = localStorageBackedStore('header-search-type', 'All');
+
+	// PieFed has no "All" search type — don't keep a stale value around.
+	$: if (isPiefed && $headerSearchType === 'All') {
+		$headerSearchType = 'Posts';
+	}
 
 	$: isModerator = ($siteMeta.my_user?.moderates.length ?? 0) > 0;
 
