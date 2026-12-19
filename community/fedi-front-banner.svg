@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2040" height="500" viewBox="0 0 2040 500" role="img" aria-labelledby="title desc">
+  <title id="title">Fedi-Front</title>
+  <desc id="desc">Fedi-Front logo and wordmark on a dark blue background with purple and blue accents, alongside Lemmy, PieFed and Self-hosted labels.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#111827" />
+      <stop offset="0.55" stop-color="#0f172a" />
+      <stop offset="1" stop-color="#172554" />
+    </linearGradient>
+    <radialGradient id="purple-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1660 40) rotate(132) scale(760 620)">
+      <stop offset="0" stop-color="#8b5cf6" stop-opacity="0.34" />
+      <stop offset="1" stop-color="#8b5cf6" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="blue-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(240 520) rotate(-38) scale(720 460)">
+      <stop offset="0" stop-color="#3b82f6" stop-opacity="0.2" />
+      <stop offset="1" stop-color="#3b82f6" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a78bfa" />
+      <stop offset="0.5" stop-color="#8b5cf6" />
+      <stop offset="1" stop-color="#3b82f6" />
+    </linearGradient>
+    <linearGradient id="horizon" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3b82f6" stop-opacity="0" />
+      <stop offset="0.5" stop-color="#8b5cf6" stop-opacity="0.42" />
+      <stop offset="1" stop-color="#a78bfa" stop-opacity="0" />
+    </linearGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" fill="none" stroke="#ffffff" stroke-opacity="0.025" />
+    </pattern>
+    <filter id="logo-shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#020617" flood-opacity="0.38" />
+    </filter>
+  </defs>
+
+  <rect width="2040" height="500" fill="url(#background)" />
+  <rect width="2040" height="500" fill="url(#grid)" />
+  <rect width="2040" height="500" fill="url(#purple-glow)" />
+  <rect width="2040" height="500" fill="url(#blue-glow)" />
+  <path d="M0 438C420 380 670 486 1080 430C1450 380 1690 396 2040 324" fill="none" stroke="url(#horizon)" stroke-width="2" />
+  <path d="M0 458C420 400 670 506 1080 450C1450 400 1690 416 2040 344" fill="none" stroke="url(#horizon)" stroke-width="1" opacity="0.45" />
+
+  <g transform="translate(1570 15) scale(3.6)" opacity="0.16">
+    <path d="M64 26L98 64H80V100H48V64H30Z" fill="url(#brand)" stroke="url(#brand)" stroke-width="6" stroke-linejoin="round" />
+  </g>
+  <g fill="none" stroke="#a78bfa" stroke-opacity="0.2" stroke-width="2">
+    <path d="M1738 112L1888 210L1768 394L1950 332" />
+    <path d="M1888 210L1950 332" />
+  </g>
+  <g fill="#a78bfa">
+    <circle cx="1738" cy="112" r="7" opacity="0.42" />
+    <circle cx="1888" cy="210" r="10" opacity="0.34" />
+    <circle cx="1768" cy="394" r="6" opacity="0.38" />
+    <circle cx="1950" cy="332" r="8" opacity="0.3" />
+  </g>
+
+  <g transform="translate(530 110) scale(2.1875)" filter="url(#logo-shadow)">
+    <rect x="6" y="6" width="116" height="116" rx="30" fill="url(#brand)" />
+    <path d="M64 26L98 64H80V100H48V64H30Z" fill="#ffffff" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" />
+  </g>
+
+  <g font-family="Open Sans, Arial, sans-serif">
+    <text x="880" y="242" fill="#f8fafc" font-size="108" font-weight="700" letter-spacing="-3">Fedi-Front</text>
+    <g transform="translate(886 300)">
+      <g>
+        <rect width="150" height="52" rx="26" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.14" />
+        <circle cx="27" cy="26" r="6" fill="url(#brand)" />
+        <text x="45" y="34" fill="#e2e8f0" font-size="22" font-weight="600">Lemmy</text>
+      </g>
+      <g transform="translate(170 0)">
+        <rect width="160" height="52" rx="26" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.14" />
+        <circle cx="27" cy="26" r="6" fill="url(#brand)" />
+        <text x="45" y="34" fill="#e2e8f0" font-size="22" font-weight="600">PieFed</text>
+      </g>
+      <g transform="translate(350 0)">
+        <rect width="220" height="52" rx="26" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.14" />
+        <circle cx="27" cy="26" r="6" fill="url(#brand)" />
+        <text x="45" y="34" fill="#e2e8f0" font-size="22" font-weight="600">Self-hosted</text>
+      </g>
+    </g>
+  </g>
+</svg>
