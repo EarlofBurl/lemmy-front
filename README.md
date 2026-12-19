@@ -9,59 +9,6 @@ Alexandrite is a beautiful desktop-first alternative frontend for Fediverse disc
 
 This fork was developed with AI assistance — the usage is declared per process in [AI-DECLARATION.md](AI-DECLARATION.md), following the [AI-DECLARATION.md standard](https://ai-declaration.md/).
 
-## Quick start
-
-### Web / Docker
-
-```bash
-docker run -d --name fedi-front --restart unless-stopped \
-  -p 8536:3000 \
-  -e HOST=0.0.0.0 \
-  -e PORT=3000 \
-  -e ALEXANDRITE_DEFAULT_INSTANCE=lemmy.world \
-  -e ALEXANDRITE_SITE_NAME=Fedi-Front \
-  ghcr.io/earlofburl/lemmy-front:latest
-```
-
-Open `http://localhost:8536`. The login page suggests both Lemmy and PieFed instances; you can also enter any supported host manually. `latest` tracks the newest release, or pin this release with `ghcr.io/earlofburl/lemmy-front:desktop-v0.1.7`. See [Deployment](#deployment) for building from source, Docker Compose, the optional auth gate and all environment variables.
-
-### Desktop
-
-Download the Windows NSIS setup or the Linux Flatpak/.deb bundle from [GitHub releases](https://github.com/EarlofBurl/lemmy-front/releases). The desktop app talks directly to the selected Lemmy/PieFed instance and does not need Docker or the auth proxy. See [Desktop app](#desktop-app) for install and build commands.
-
-## Backend support matrix (Preview)
-
-Fedi-Front detects and validates the backend per instance. Capabilities are derived from the installed adapter, so unsupported actions are hidden where possible and direct visits to unsupported pages return a clear `501` response instead of an internal adapter error.
-
-| Area                                                           | Lemmy v3 | PieFed Alpha                | Lemmy v4      |
-| -------------------------------------------------------------- | -------- | --------------------------- | ------------- |
-| Guest browsing, site, feeds, posts, comments and search        | Yes      | Yes, mapped                 | Detected only |
-| Login and existing profiles                                    | Yes      | Yes                         | Not yet       |
-| Votes, saves and read state                                    | Yes      | Yes                         | Not yet       |
-| Create/edit/delete posts and comments                          | Yes      | Yes                         | Not yet       |
-| Community list and follow/unfollow                             | Yes      | Yes                         | Not yet       |
-| User, community and instance blocks                            | Yes      | Yes                         | Not yet       |
-| Read/create/edit/delete private messages                       | Yes      | Yes                         | Not yet       |
-| Image upload in the editor/composer                            | Yes      | Yes; no pictrs `delete_url` | Not yet       |
-| URL metadata and federated-instance list                       | Yes      | Yes                         | Not yet       |
-| Reports, modlog and moderation actions                         | Yes      | **Not yet**                 | Not yet       |
-| Account settings                                               | Yes      | **Partial**                 | Not yet       |
-| Registration                                                   | Yes      | **Not yet**                 | Not yet       |
-| Native topics/feeds, polls, events, flairs and emoji reactions | No       | **Not yet**                 | Not yet       |
-
-### Preview limitations
-
-- PieFed Alpha is a moving target. Endpoint contracts are unit-tested, but write paths still need testing against each target instance and account; instance versions can expose different route sets.
-- PieFed post, search and community sorts are normalized to supported Alpha values, and unsupported options are hidden where possible. Not every Lemmy sort or filter has a native PieFed equivalent.
-- Reports, moderation and registration are intentionally outside this preview. Account settings are partial: email, default listing, discussion languages, score/avatar visibility and avatar/banner upload in that dialog are not exposed yet. Native PieFed data fields are not rendered yet.
-- **Hide read on PieFed is local and feed-only.** Fedi-Front does not change PieFed’s server-wide `show_read_posts` flag; it filters read posts locally only in the personal home feed. Community/profile feeds and `includeRead` sync keep all posts. The choice is stored per browser/profile rather than synchronized as an account setting.
-- The Alpha site response does not expose global post/comment counts, so those sidebar counters can show zero. User lookup by username can also be flaky on some Alpha versions; ID-based lookup is preferred where available.
-- Lemmy v4 is detected and labelled, but a v4-only instance is rejected with an explanatory message rather than receiving v3 requests. Dual v3/v4 instances continue to use v3.
-- The visible product name is **Fedi-Front**. Existing `ALEXANDRITE_` environment variables, storage keys, the Tauri package/product name and identifier, Flatpak app ID, repository URLs and GHCR image names remain unchanged so current logins, settings and deb/NSIS/Flatpak updates keep working. Upstream Alexandrite attribution is preserved.
-- The GUI is English only. PieFed preview information appears during instance selection/login and in account settings, not as a permanent feed banner.
-
-Please use the [backend issue template](.github/ISSUE_TEMPLATE/backend-issue.md) and include the instance, detected software/version, expected action and actual error. This helps separate core bugs from backend capability gaps without turning every request into a new feature.
-
 ## Screenshots
 
 <p align="center">
@@ -120,6 +67,59 @@ Please use the [backend issue template](.github/ISSUE_TEMPLATE/backend-issue.md)
 - **Auth gate (login page in front of the app)**: a tiny, dependency-free reverse-auth proxy in [`proxy/`](proxy/) with a login page styled like Fedi-Front, so bots and scrapers never reach the app or the Lemmy/PieFed backend through your site — see [deployment](#deployment).
 - **Docker healthcheck**: the image includes a `/healthz` endpoint and a node-based `HEALTHCHECK` (the image ships no curl/wget), so `docker ps` and orchestrators like compose/Portainer show a meaningful health state out of the box. The image is also published to GHCR — every GitHub release triggers a multi-arch build of `ghcr.io/earlofburl/lemmy-front:latest`.
 - **Own branding**: the fork ships its own logo and favicon (a gradient badge with an upvote), replacing the upstream branding; the site name is configurable via `ALEXANDRITE_SITE_NAME`.
+
+## Quick start
+
+### Web / Docker
+
+```bash
+docker run -d --name fedi-front --restart unless-stopped \
+  -p 8536:3000 \
+  -e HOST=0.0.0.0 \
+  -e PORT=3000 \
+  -e ALEXANDRITE_DEFAULT_INSTANCE=lemmy.world \
+  -e ALEXANDRITE_SITE_NAME=Fedi-Front \
+  ghcr.io/earlofburl/lemmy-front:latest
+```
+
+Open `http://localhost:8536`. The login page suggests both Lemmy and PieFed instances; you can also enter any supported host manually. `latest` tracks the newest release, or pin this release with `ghcr.io/earlofburl/lemmy-front:desktop-v0.1.7`. See [Deployment](#deployment) for building from source, Docker Compose, the optional auth gate and all environment variables.
+
+### Desktop
+
+Download the Windows NSIS setup or the Linux Flatpak/.deb bundle from [GitHub releases](https://github.com/EarlofBurl/lemmy-front/releases). The desktop app talks directly to the selected Lemmy/PieFed instance and does not need Docker or the auth proxy. See [Desktop app](#desktop-app) for install and build commands.
+
+## Backend support matrix (Preview)
+
+Fedi-Front detects and validates the backend per instance. Capabilities are derived from the installed adapter, so unsupported actions are hidden where possible and direct visits to unsupported pages return a clear `501` response instead of an internal adapter error.
+
+| Area                                                           | Lemmy v3 | PieFed Alpha                | Lemmy v4      |
+| -------------------------------------------------------------- | -------- | --------------------------- | ------------- |
+| Guest browsing, site, feeds, posts, comments and search        | Yes      | Yes, mapped                 | Detected only |
+| Login and existing profiles                                    | Yes      | Yes                         | Not yet       |
+| Votes, saves and read state                                    | Yes      | Yes                         | Not yet       |
+| Create/edit/delete posts and comments                          | Yes      | Yes                         | Not yet       |
+| Community list and follow/unfollow                             | Yes      | Yes                         | Not yet       |
+| User, community and instance blocks                            | Yes      | Yes                         | Not yet       |
+| Read/create/edit/delete private messages                       | Yes      | Yes                         | Not yet       |
+| Image upload in the editor/composer                            | Yes      | Yes; no pictrs `delete_url` | Not yet       |
+| URL metadata and federated-instance list                       | Yes      | Yes                         | Not yet       |
+| Reports, modlog and moderation actions                         | Yes      | **Not yet**                 | Not yet       |
+| Account settings                                               | Yes      | **Partial**                 | Not yet       |
+| Registration                                                   | Yes      | **Not yet**                 | Not yet       |
+| Native topics/feeds, polls, events, flairs and emoji reactions | No       | **Not yet**                 | Not yet       |
+
+### Preview limitations
+
+- PieFed Alpha is a moving target. Endpoint contracts are unit-tested, but write paths still need testing against each target instance and account; instance versions can expose different route sets.
+- PieFed post, search and community sorts are normalized to supported Alpha values, and unsupported options are hidden where possible. Not every Lemmy sort or filter has a native PieFed equivalent.
+- Reports, moderation and registration are intentionally outside this preview. Account settings are partial: email, default listing, discussion languages, score/avatar visibility and avatar/banner upload in that dialog are not exposed yet. Native PieFed data fields are not rendered yet.
+- **Hide read on PieFed is local and feed-only.** Fedi-Front does not change PieFed’s server-wide `show_read_posts` flag; it filters read posts locally only in the personal home feed. Community/profile feeds and `includeRead` sync keep all posts. The choice is stored per browser/profile rather than synchronized as an account setting.
+- The Alpha site response does not expose global post/comment counts, so those sidebar counters can show zero. User lookup by username can also be flaky on some Alpha versions; ID-based lookup is preferred where available.
+- Lemmy v4 is detected and labelled, but a v4-only instance is rejected with an explanatory message rather than receiving v3 requests. Dual v3/v4 instances continue to use v3.
+- The visible product name is **Fedi-Front**. Existing `ALEXANDRITE_` environment variables, storage keys, the Tauri package/product name and identifier, Flatpak app ID, repository URLs and GHCR image names remain unchanged so current logins, settings and deb/NSIS/Flatpak updates keep working. Upstream Alexandrite attribution is preserved.
+- The GUI is English only. PieFed preview information appears during instance selection/login and in account settings, not as a permanent feed banner.
+
+Please use the [backend issue template](.github/ISSUE_TEMPLATE/backend-issue.md) and include the instance, detected software/version, expected action and actual error. This helps separate core bugs from backend capability gaps without turning every request into a new feature.
 
 ## Deployment
 
