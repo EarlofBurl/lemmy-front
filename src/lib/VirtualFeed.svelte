@@ -39,6 +39,7 @@
 	import { Throttler } from './utils';
 	import { _BUFFER_CONTEXT_KEY, getVirtualFeedScrollableElement, type VirtualFeedAPI } from './virtual-feed';
 	import { writable } from 'svelte/store';
+	import { recordDiagnostic } from './freeze-diagnostics';
 
 	const dispatch = createEventDispatcher<{
 			more: void;
@@ -131,7 +132,9 @@
 
 	function updateRenderedWindowPosition() {
 		// the Y transform used to push down the feed to its expected position
-		virtualFeedWindowEl.style.top = sumHeights(lastKnownElementHeights, startIndex) + 'px';
+		const top = sumHeights(lastKnownElementHeights, startIndex);
+		virtualFeedWindowEl.style.top = top + 'px';
+		recordDiagnostic('virtual-position', { startIndex, top, mapSize: lastKnownElementHeights.size });
 	}
 
 	let scrollContainer: HTMLElement | null = null;
@@ -157,6 +160,13 @@
 		const resizeObserver = new ResizeObserver((entries) => {
 			const height = entries[0].borderBoxSize[0].blockSize,
 				lastHeight = lastKnownElementHeights.get(index);
+			recordDiagnostic('virtual-resize', {
+				index,
+				height,
+				lastHeight: lastHeight ?? -1,
+				firstRerenderDone,
+				mapSize: lastKnownElementHeights.size
+			});
 			lastKnownElementHeights.set(index, height);
 			// if we're waiting for element heights, immediately set it,
 			// but we don't want to get too hasty and set this all the time
@@ -183,11 +193,23 @@
 				// shift the viewport by the changed amount so resized items don't cause things to jump
 				const additionalHeight = height - lastHeight;
 				if (additionalHeight && index < viewportTopIndex) {
+					const before = scrollContainer?.scrollTop ?? window.scrollY;
+					recordDiagnostic('virtual-scroll-adjust-start', {
+						index,
+						additionalHeight,
+						before,
+						viewportTopIndex,
+						target: scrollContainer ? 'container' : 'window'
+					});
 					if (scrollContainer) {
 						scrollContainer.scrollTop += additionalHeight;
 					} else {
 						window.scrollY += additionalHeight;
 					}
+					recordDiagnostic('virtual-scroll-adjust-end', {
+						index,
+						after: scrollContainer?.scrollTop ?? window.scrollY
+					});
 				}
 			}
 		});
@@ -263,6 +285,15 @@
 			return;
 		}
 
+		recordDiagnostic('virtual-compute-start', {
+			feedSize,
+			startIndex,
+			length,
+			viewportTopIndex,
+			mapSize: lastKnownElementHeights.size,
+			scrollTop: scrollContainer?.scrollTop ?? window.scrollY
+		});
+
 		let viewportTop: number;
 
 		if (scrollContainer) {
@@ -302,6 +333,11 @@
 				  visibleTopIndex + (visibleTopIndexTop < viewportTop - rootTop ? 1 : 0);
 
 		if (!hadInitialMeasurement) {
+			recordDiagnostic('virtual-compute-wait', {
+				feedSize,
+				mapSize: lastKnownElementHeights.size,
+				viewportTopIndex
+			});
 			// if we haven't seen enough elements to measure, just try and get more
 			if (feedSize < INITIAL_MINIMUM_RENDER_ITEMS) {
 				requestMore();
@@ -341,10 +377,23 @@
 		if (startIndex + length >= feedSize - moreBufferItems) {
 			requestMore();
 		}
+		recordDiagnostic('virtual-compute-end', {
+			feedSize,
+			startIndex,
+			length,
+			viewportTopIndex,
+			feedMaxHeight,
+			mapSize: lastKnownElementHeights.size,
+			scrollTop: scrollContainer?.scrollTop ?? window.scrollY
+		});
 	}
 
 	function getItemHeightEstimate(i: number, averageHeight: number) {
+		const hadEstimate = lastKnownElementHeights.has(i);
 		const estimate = lastKnownElementHeights.get(i) ?? averageHeight;
+		if (!hadEstimate) {
+			recordDiagnostic('virtual-estimate', { index: i, estimate, averageHeight });
+		}
 		// set the last known height to this, if we used the average height it could be
 		// wrong, and if we set it we'll know it changed considerably once we know the size,
 		// and can trigger a re-render

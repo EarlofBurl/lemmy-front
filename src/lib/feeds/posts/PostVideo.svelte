@@ -169,6 +169,7 @@
 	import { makePostAssertions } from './post-utils';
 	import { postOverlayOpen } from './post-overlay';
 	import { coordinateVideos, registerVideo, unregisterVideo, type VideoParticipant } from './video-coordinator';
+	import { recordDiagnostic } from '$lib/freeze-diagnostics';
 
 	export let postView: PostView;
 
@@ -271,10 +272,23 @@
 		pausedByScroll = false;
 	}
 
+	function recordVideoOverlayState(suppressed: boolean) {
+		// Keep diagnostic reads out of the reactive statement below: mentioning
+		// these variables there would change its Svelte dependency set.
+		recordDiagnostic('video-overlay', {
+			suppressed,
+			activated: videoActivated,
+			hasFile: !!videoFileUrl,
+			hasEmbed: !!embedVideoUrl,
+			ratio: lastRatio
+		});
+	}
+
 	// feed videos stop while the post overlay is open and resume based on
 	// their visibility once it closes (the overlay's own video is exempt)
 	$: if (!inPostOverlay && browser) {
 		overlaySuppressed = $postOverlayOpen;
+		recordVideoOverlayState($postOverlayOpen);
 		if ($postOverlayOpen) {
 			videoEl?.pause();
 			if (videoActivated) {
@@ -303,6 +317,7 @@
 			return Math.abs(rect.top + rect.height / 2 - window.innerHeight / 2);
 		},
 		play: () => {
+			recordDiagnostic('video-play', { activated: videoActivated, ratio: lastRatio, suppressed: overlaySuppressed });
 			if (videoFileUrl) {
 				if (videoEl?.paused) {
 					videoEl.play().catch(() => {});
@@ -316,6 +331,7 @@
 			}
 		},
 		pause: () => {
+			recordDiagnostic('video-pause', { activated: videoActivated, ratio: lastRatio, suppressed: overlaySuppressed });
 			if (videoFileUrl) {
 				videoEl?.pause();
 			} else if (videoActivated) {
@@ -332,6 +348,11 @@
 			(entries) => {
 				for (const entry of entries) {
 					lastRatio = entry.intersectionRatio;
+					recordDiagnostic('video-intersection', {
+						ratio: entry.intersectionRatio,
+						activated: videoActivated,
+						suppressed: overlaySuppressed
+					});
 					if (entry.intersectionRatio === 0) {
 						// fully out of view: stop; native videos and youtube
 						// embeds keep their position, other embeds unmount

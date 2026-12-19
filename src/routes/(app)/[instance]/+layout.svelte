@@ -372,6 +372,7 @@
 		upvoteHue
 	} from '$lib/theme-stores';
 	import { profile, instance } from '$lib/profiles/profiles';
+	import { installFreezeDiagnostics, recordDiagnostic } from '$lib/freeze-diagnostics';
 
 	export let data;
 
@@ -681,15 +682,18 @@
 	// if you're a moderator you want to be alerted of stuff faster
 	const unreadReportPollMS = 1000 * 60 * 1;
 	let pollIntervals: ReturnType<typeof setInterval>[] = [],
-		headerResizeObserver: ResizeObserver;
+		headerResizeObserver: ResizeObserver,
+		destroyFreezeDiagnostics: (() => void) | undefined;
 
 	onMount(async () => {
+		destroyFreezeDiagnostics = installFreezeDiagnostics();
 		// track the height of the header, wanted for some styling in various places
 		// where fixed/absolutely positioned elements need to be below the header (which is fixed)
 		const header = document.querySelector('header');
 		if (header) {
 			headerResizeObserver = new ResizeObserver((entries) => {
 				const height = entries.at(0)?.borderBoxSize[0].blockSize;
+				recordDiagnostic('header-resize', { height: height ?? -1 });
 				cssVariables.update((v) => {
 					return { ...v, '--app-header-height': `${height || 45}px` };
 				});
@@ -722,6 +726,7 @@
 	onDestroy(() => {
 		pollIntervals.forEach(clearInterval);
 		headerResizeObserver?.disconnect();
+		destroyFreezeDiagnostics?.();
 		window.removeEventListener('focus', onWindowFocus);
 	});
 

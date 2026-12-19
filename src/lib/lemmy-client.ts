@@ -7,6 +7,7 @@ import { get } from 'svelte/store';
 import { ensureSoftwareProfile, normalizeHost } from './piefed/software';
 import type { InstanceSoftwareProfile } from './piefed/types';
 import { createPiefedLemmyHttp } from './piefed/lemmy-adapter';
+import { diagnosticFetch } from './freeze-diagnostics';
 
 interface LemmyClientOptions {
 	onExpire?: () => unknown;
@@ -79,7 +80,7 @@ function createLemmyClientForSoftware(
 				...((init?.headers as Record<string, string>) ?? {}),
 				...(token ? { Authorization: `Bearer ${token}` } : {})
 			};
-			return fetch(input, { ...init, headers });
+			return diagnosticFetch(input, { ...init, headers });
 		};
 		return {
 			client: createPiefedLemmyHttp(instanceUrl, resolveJwt, onExpire),
@@ -128,7 +129,7 @@ function createLemmyClientForSoftware(
 
 		let res;
 		try {
-			res = await fetch(input, init);
+			res = await diagnosticFetch(input, init);
 		} catch (e) {
 			createAutoExpireToast({
 				variant: 'error',

@@ -79,6 +79,7 @@
 	import { makePostAssertions } from '../post-utils';
 	import ListContentPreviews from './ListContentPreviews.svelte';
 	import PostVideo from '../PostVideo.svelte';
+	import { recordDiagnostic } from '$lib/freeze-diagnostics';
 
 	const dispatch = createEventDispatcher<{
 		overlay: number;
@@ -98,6 +99,7 @@
 			const availableWidth = entries.at(0)?.borderBoxSize[0]?.inlineSize ?? 0;
 			direction = availableWidth < 900 ? 'column' : 'row';
 			buttonsBelow = availableWidth < 600;
+			recordDiagnostic('post-preview-resize', { availableWidth, direction, buttonsBelow });
 		});
 		obs.observe(el);
 		return { destroy: () => obs.disconnect() };

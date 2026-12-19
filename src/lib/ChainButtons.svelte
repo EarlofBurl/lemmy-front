@@ -20,6 +20,7 @@ and make us show every button all the time -->
 	import type { ExtraAction } from './utils';
 	import ExtraActions from './ExtraActions.svelte';
 	import ExtraActionButton from './ExtraActionButton.svelte';
+	import { recordDiagnostic } from './freeze-diagnostics';
 
 	export let actions: ExtraAction[];
 	export let cl = '';
@@ -61,8 +62,19 @@ and make us show every button all the time -->
 		const obs = new ResizeObserver((entries) => {
 			const width = entries[0].borderBoxSize[0].inlineSize;
 			updateFn(width);
+			recordDiagnostic('chain-resize', {
+				width,
+				target: el.className,
+				availableWidth: availableWidth ?? -1,
+				overflowWidth: overflowWidth ?? -1,
+				outsideAmount: Number.isFinite(outsideAmount) ? outsideAmount : -1
+			});
 
 			fit();
+			recordDiagnostic('chain-fit', {
+				outsideAmount,
+				collapsed: Math.max(0, actions.length - outsideAmount)
+			});
 		});
 
 		obs.observe(el);

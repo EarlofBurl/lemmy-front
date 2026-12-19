@@ -192,6 +192,7 @@
 	import { getCommunityContext } from './community-context/community-context';
 	import { makePostAssertions, type PostLayoutAPI } from './feeds/posts/post-utils';
 	import { getAppContext } from './app-context';
+	import { recordDiagnostic } from './freeze-diagnostics';
 
 	const dispatch = createEventDispatcher<{ close: void }>();
 
@@ -494,6 +495,13 @@
 	}
 
 	async function loadNextCommentPage() {
+		recordDiagnostic('comments-load-start', {
+			postId: postView.post.id,
+			page: commentsPageNum,
+			loadingComments,
+			endOfCommentsFeed,
+			viewingSingleCommentThread
+		});
 		// when viewing a single comment thread, we don't want to load more comments
 		if (!commentLoadFailed && (viewingSingleCommentThread || loadingComments || endOfCommentsFeed)) {
 			return;
@@ -520,6 +528,14 @@
 			// revert to the failed page, so it can be retried
 			commentsPageNum--;
 		}
+		recordDiagnostic('comments-load-end', {
+			postId: postView.post.id,
+			page: commentsPageNum,
+			comments,
+			busy,
+			error,
+			endOfCommentsFeed
+		});
 	}
 
 	async function expandComment(e: CustomEvent<number>) {
@@ -553,6 +569,7 @@
 	];
 
 	onMount(async () => {
+		recordDiagnostic('post-mount', { postId: postView.post.id, loggedIn: !!jwt });
 		if (jwt) {
 			// getting the post has a side effect of marking its comments as read;
 			// the post itself is only marked read if the user wants it to be
@@ -563,11 +580,14 @@
 				}
 				return res;
 			});
+			recordDiagnostic('post-get', { postId: postView.post.id, crossPosts: res.cross_posts.length });
 			crossPosts = res.cross_posts;
 			postCVStore.updateView(postViewToContentView(res.post_view));
+			recordDiagnostic('post-update-view', { postId: postView.post.id });
 
 			if (get(markReadOnOpen)) {
 				// mark it on the server as well so the read state persists
+				recordDiagnostic('post-mark-read', { postId: postView.post.id });
 				setPostRead(postView.post.id, true);
 			}
 		}

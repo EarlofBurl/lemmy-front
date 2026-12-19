@@ -46,9 +46,13 @@
 	import { Portal } from 'sheodox-ui';
 	import PostPage from './PostPage.svelte';
 	import type { PostView } from 'lemmy-js-client';
+	import { endFreezeDiagnosticSession, recordDiagnostic, startFreezeDiagnosticSession } from './freeze-diagnostics';
 	const dispatch = createEventDispatcher<{ close: void }>();
 
 	export let postView: PostView;
+
+	// Start during initialization, before child onMount callbacks load the post.
+	startFreezeDiagnosticSession('overlay-open', { postId: postView.post.id });
 
 	// PostVideo uses this to exempt the overlay's own video from the
 	// "pause feed videos while the overlay is open" behavior
@@ -58,9 +62,18 @@
 		dispatch('close');
 	}
 	onMount(() => {
+		recordDiagnostic('body-scroll-lock', {
+			before: document.body.style.overflow || '',
+			after: 'hidden'
+		});
 		document.body.style.overflow = 'hidden';
 	});
 	onDestroy(() => {
+		recordDiagnostic('body-scroll-restore', {
+			before: document.body.style.overflow || '',
+			after: 'auto'
+		});
 		document.body.style.overflow = 'auto';
+		endFreezeDiagnosticSession('overlay-close');
 	});
 </script>
