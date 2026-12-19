@@ -83,8 +83,8 @@ describe.skipIf(!runLive)('piefed live smoke', () => {
 		expect(community.community_view.community.name).toBeTruthy();
 	}, 30000);
 
-	it('adapter: unsupported methods throw a clear error', () => {
+	it('adapter: unsupported methods reject with a clear error', async () => {
 		const client = createPiefedLemmyHttp(INSTANCE);
-		expect(() => (client as unknown as { vote: () => void }).vote()).toThrow(PiefedUnsupportedError);
+		await expect((client as unknown as { vote: () => Promise<void> }).vote()).rejects.toThrow(PiefedUnsupportedError);
 	});
 });

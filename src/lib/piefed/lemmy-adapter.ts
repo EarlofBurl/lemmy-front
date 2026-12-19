@@ -227,7 +227,9 @@ export function createPiefedLemmyHttp(baseUrl: string, jwt?: string): LemmyHttp 
 				return fn;
 			}
 			return () => {
-				throw new PiefedUnsupportedError(prop);
+				// reject asynchronously so the app's .catch()/try-catch error
+				// handling keeps working instead of crashing synchronously
+				return Promise.reject(new PiefedUnsupportedError(prop));
 			};
 		}
 	});
