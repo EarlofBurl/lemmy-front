@@ -258,8 +258,8 @@ export const CommentFeedSortOptions = [
 export const SearchSortOptions = CommentFeedSortOptions;
 
 export const InboxTypes = [
-	{ value: 'Unread', label: 'Unread' },
-	{ value: 'All', label: 'All' }
+	{ value: 'All', label: 'Read' },
+	{ value: 'Unread', label: 'Unread' }
 ];
 
 export const InboxListings = [

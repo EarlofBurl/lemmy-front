@@ -141,6 +141,7 @@
 	$: links = [
 		{ href: `/${$profile.instance}`, text: 'Home', icon: 'home' },
 		{ href: `/${$profile.instance}/communities`, text: 'Communities', icon: 'users' },
+		...($profile.loggedIn ? [{ href: `/${$profile.instance}/inbox`, text: 'Inbox', icon: 'inbox' }] : []),
 		...(($siteMeta.my_user?.moderates?.length ?? 0) > 0
 			? [
 					{

@@ -2,7 +2,7 @@
 	<FloatingNav>
 		<slot name="top" slot="top" />
 		<slot name="prepend" slot="prepend" />
-		<IconButton text="Refresh" icon="arrows-rotate" cl="tertiary" on:click={() => dispatch('refresh')} />
+		<IconButton text="Refresh" icon="arrows-rotate" cl="tertiary" {busy} on:click={() => dispatch('refresh')} />
 		<slot name="append" slot="append" />
 	</FloatingNav>
 </FloatingNavContainer>
@@ -12,6 +12,8 @@
 	import FloatingNav from './FloatingNav.svelte';
 	import FloatingNavContainer from './FloatingNavContainer.svelte';
 	import IconButton from './IconButton.svelte';
+
+	export let busy = false;
 
 	const dispatch = createEventDispatcher<{
 		refresh: void;

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSortOptionsFor, defaultSortValueFor, MainFeedListingOptions, postSortOptionsFor } from './feed-filters';
+import {
+	defaultSortOptionsFor,
+	defaultSortValueFor,
+	InboxTypes,
+	MainFeedListingOptions,
+	postSortOptionsFor
+} from './feed-filters';
 import { ALPHA_DEFAULT_SORTS, ALPHA_POST_LIST_SORTS } from './piefed/capabilities';
 
 describe('backend-specific sort options', () => {
@@ -25,6 +31,15 @@ describe('backend-specific sort options', () => {
 		expect(defaultSortValueFor('MostComments', true)).toBe('Hot');
 		expect(defaultSortValueFor('Active', true)).toBe('Active');
 		expect(defaultSortValueFor('TopDay', false)).toBe('TopDay');
+	});
+});
+
+describe('inbox message status buttons', () => {
+	it('keeps the existing query values while labeling the read view', () => {
+		expect(InboxTypes).toEqual([
+			{ value: 'All', label: 'Read' },
+			{ value: 'Unread', label: 'Unread' }
+		]);
 	});
 });
 

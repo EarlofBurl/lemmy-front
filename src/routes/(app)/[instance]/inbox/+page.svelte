@@ -1,4 +1,74 @@
 <style lang="scss">
+	.inbox-page {
+		position: relative;
+		min-width: 0;
+		min-height: 0;
+		flex: 1;
+		overflow: auto;
+	}
+	.inbox-toolbar {
+		position: sticky;
+		top: 0;
+		z-index: 30;
+		box-sizing: border-box;
+		width: 100%;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+		align-items: center;
+		gap: 1rem;
+		background: var(--sx-gray-875);
+	}
+	.inbox-filter-form {
+		display: contents;
+	}
+	.inbox-listing {
+		grid-column: 1;
+		grid-row: 1;
+		justify-self: start;
+		min-width: 0;
+	}
+	.inbox-actions {
+		grid-column: 2;
+		grid-row: 1;
+		justify-self: center;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+		min-width: 0;
+	}
+	.inbox-actions :global(.button) {
+		margin: 0;
+		white-space: nowrap;
+	}
+	.inbox-sort {
+		grid-column: 3;
+		grid-row: 1;
+		justify-self: end;
+		min-width: 0;
+	}
+	.inbox-content {
+		min-width: 0;
+	}
+	@media (max-width: 700px) {
+		.inbox-toolbar {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.inbox-listing {
+			grid-column: 1;
+			grid-row: 1;
+		}
+		.inbox-sort {
+			grid-column: 2;
+			grid-row: 1;
+		}
+		.inbox-actions {
+			grid-column: 1 / -1;
+			grid-row: 2;
+			justify-self: center;
+		}
+	}
 	.upvotes-hint {
 		opacity: 0.7;
 		font-size: 0.9rem;
@@ -73,143 +143,156 @@
 
 <Title title="Inbox" />
 
-{#if !upvotesMode}
-	<BusyButton
-		cl="tertiary"
-		busy={$markAllReadState.busy}
-		on:click={$markAllReadState.submit}
-		disabled={$unreadCount === 0}>Mark All As Read</BusyButton
-	>
-{/if}
-
-<form method="GET" use:navigateOnChange bind:this={formEl}>
-	<section>
-		<Stack gap={4} align="center" cl="py-4" dir="r" justify="between">
-			<Stack gap={4} align="center" dir="r">
+<!-- Focus the main scroll area so keyboard scrolling works immediately. -->
+<!-- svelte-ignore a11y-no-noninteractive-tabindex -->
+<div class="inbox-page f-1 virtual-feed-scroll-container default-focus-area" tabindex={0} use:focus>
+	<h1 class="inbox-title">Inbox</h1>
+	<Stack dir="column" gap={1}>
+		<div class="inbox-toolbar p-4">
+			<form method="GET" use:navigateOnChange bind:this={formEl} class="inbox-filter-form">
+				<div class="inbox-listing">
+					<Select name="listing" value={data.query.listing} label="Listing">
+						{#each InboxListings as opt}
+							<option value={opt.value}>{opt.label}</option>
+						{/each}
+					</Select>
+				</div>
 				{#if !upvotesMode}
-					<Select name="type" bind:value={queryType} label="Type">
+					<input type="hidden" name="type" value={queryType} />
+					<div class="inbox-actions" role="group" aria-label="Message status">
 						{#each InboxTypes as opt}
-							<option value={opt.value}>{opt.label}</option>
+							<button
+								type="button"
+								class="button secondary"
+								data-inbox-type={opt.value}
+								aria-pressed={queryType === opt.value}
+								on:click={() => selectType(opt.value)}
+							>
+								{opt.label}
+							</button>
 						{/each}
-					</Select>
-				{/if}
-				<Select name="listing" value={data.query.listing} label="Listing">
-					{#each InboxListings as opt}
-						<option value={opt.value}>{opt.label}</option>
-					{/each}
-				</Select>
-				{#if !upvotesMode}
-					<Select label="Sort" name="sort" required value={data.query.sort}>
-						{#each InboxSortOptions as opt}
-							<option value={opt.value}>{opt.label}</option>
-						{/each}
-					</Select>
-				{/if}
-			</Stack>
-			{#if !upvotesMode}
-				<BusyButton on:click={$refreshState.submit} busy={$refreshState.busy} cl="tertiary" type="button"
-					>Refresh</BusyButton
-				>
-			{/if}
-		</Stack>
-	</section>
-</form>
-
-{#if upvotesMode}
-	<Stack dir="c" gap={2} cl="p-2">
-		<p class="upvotes-hint">
-			Upvote milestones of your own posts and comments (5, 10, 50, 100, 1000). Stored locally in this browser — the
-			history lasts as long as the notification list (last 100 entries).
-		</p>
-		{#each milestoneEntries as n (n.id)}
-			<div
-				class="notification-item f-row align-items-start"
-				class:unread={!n.read}
-				role="button"
-				tabindex="0"
-				on:click={() => openMilestone(n)}
-				on:keydown={(e) => {
-					if (e.key === 'Enter' || e.key === ' ') {
-						e.preventDefault();
-						openMilestone(n);
-					}
-				}}
-			>
-				<div class="notification-item-main">
-					{#if n.image}
-						<img class="notification-thumb" src={n.image} alt="" loading="lazy" />
-					{/if}
-					<div class="notification-item-text">
-						<span class="f-row align-items-center notification-item-top">
-							<strong>{n.title}</strong>
-							<time>{toRelativeTime(new Date(n.ts).toISOString())}</time>
-						</span>
-						{#if n.community}
-							<span class="notification-community">in {n.community}</span>
-						{/if}
-						{#if n.body}
-							<span class="notification-body">{n.body}</span>
+						{#if queryType === 'Unread'}
+							<BusyButton
+								type="button"
+								cl="button secondary mark-all-read"
+								busy={$markAllReadState.busy}
+								on:click={$markAllReadState.submit}
+								disabled={$unreadCount === 0}>Mark All As Read</BusyButton
+							>
 						{/if}
 					</div>
-				</div>
-				<button
-					class="notification-dismiss"
-					title="Dismiss"
-					aria-label="Dismiss notification"
-					on:click|stopPropagation={() => removeNotification(n.id)}
-				>
-					<Icon icon="xmark" />
-				</button>
-			</div>
-		{:else}
-			<p class="upvotes-hint">No upvote milestones yet.</p>
-		{/each}
-	</Stack>
-{:else}
-	<Stack dir="c" gap={2}>
-		<ContentViewProvider store={cvStore}>
-			<VirtualFeed
-				feedSize={$cvStore.length}
-				on:more={more}
-				{endOfFeed}
-				feedEndIcon="file-circle-xmark"
-				feedEndMessage="No more messages!"
-				loading={loadingContent}
-				loadMoreFailed={loadingContentFailed}
-			>
-				<div slot="feed-end-banner">
-					{#if data.query.type === 'Unread'}
-						<button class="secondary" on:click={onGotoRead}>
-							<Icon icon="envelope-circle-check" /> View Read
-						</button>
-					{/if}
-				</div>
-				<svelte:fragment let:index>
-					{@const content = $cvStore[index]}
-					{#if content.type === 'mention' || content.type === 'reply'}
-						<Comment contentView={content} postOP="" showPost postLocked={content.view.post.locked}>
-							<InboxReadButton {content} slot="actions-start" />
-						</Comment>
-					{:else if content.type === 'message'}
-						<PrivateMessage privateMessageView={content.view}>
-							<svelte:fragment slot="actions-start" let:toMe>
-								{#if toMe}
-									<InboxReadButton {content} />
+					<div class="inbox-sort">
+						<Select label="Sort" name="sort" required value={data.query.sort}>
+							{#each InboxSortOptions as opt}
+								<option value={opt.value}>{opt.label}</option>
+							{/each}
+						</Select>
+					</div>
+				{/if}
+			</form>
+		</div>
+		<div class="inbox-content">
+			{#if upvotesMode}
+				<Stack dir="c" gap={2} cl="p-2">
+					<p class="upvotes-hint">
+						Upvote milestones of your own posts and comments (5, 10, 50, 100, 1000). Stored locally in this browser —
+						the history lasts as long as the notification list (last 100 entries).
+					</p>
+					{#each milestoneEntries as n (n.id)}
+						<div
+							class="notification-item f-row align-items-start"
+							class:unread={!n.read}
+							role="button"
+							tabindex="0"
+							on:click={() => openMilestone(n)}
+							on:keydown={(e) => {
+								if (e.key === 'Enter' || e.key === ' ') {
+									e.preventDefault();
+									openMilestone(n);
+								}
+							}}
+						>
+							<div class="notification-item-main">
+								{#if n.image}
+									<img class="notification-thumb" src={n.image} alt="" loading="lazy" />
+								{/if}
+								<div class="notification-item-text">
+									<span class="f-row align-items-center notification-item-top">
+										<strong>{n.title}</strong>
+										<time>{toRelativeTime(new Date(n.ts).toISOString())}</time>
+									</span>
+									{#if n.community}
+										<span class="notification-community">in {n.community}</span>
+									{/if}
+									{#if n.body}
+										<span class="notification-body">{n.body}</span>
+									{/if}
+								</div>
+							</div>
+							<button
+								class="notification-dismiss"
+								title="Dismiss"
+								aria-label="Dismiss notification"
+								on:click|stopPropagation={() => removeNotification(n.id)}
+							>
+								<Icon icon="xmark" />
+							</button>
+						</div>
+					{:else}
+						<p class="upvotes-hint">No upvote milestones yet.</p>
+					{/each}
+				</Stack>
+			{:else}
+				<Stack dir="c" gap={2}>
+					<ContentViewProvider store={cvStore}>
+						<VirtualFeed
+							feedSize={$cvStore.length}
+							on:more={more}
+							{endOfFeed}
+							feedEndIcon="file-circle-xmark"
+							feedEndMessage="No more messages!"
+							loading={loadingContent}
+							loadMoreFailed={loadingContentFailed}
+						>
+							<div slot="feed-end-banner">
+								{#if data.query.type === 'Unread'}
+									<button class="secondary" on:click={onGotoRead}>
+										<Icon icon="envelope-circle-check" /> View Read
+									</button>
+								{/if}
+							</div>
+							<svelte:fragment let:index>
+								{@const content = $cvStore[index]}
+								{#if content.type === 'mention' || content.type === 'reply'}
+									<Comment contentView={content} postOP="" showPost postLocked={content.view.post.locked}>
+										<InboxReadButton {content} slot="actions-start" />
+									</Comment>
+								{:else if content.type === 'message'}
+									<PrivateMessage privateMessageView={content.view}>
+										<svelte:fragment slot="actions-start" let:toMe>
+											{#if toMe}
+												<InboxReadButton {content} />
+											{/if}
+										</svelte:fragment>
+									</PrivateMessage>
+								{/if}
+								{#if index + 1 < $cvStore.length}
+									<hr class="w-100" />
 								{/if}
 							</svelte:fragment>
-						</PrivateMessage>
-					{/if}
-					{#if index + 1 < $cvStore.length}
-						<hr class="w-100" />
-					{/if}
-				</svelte:fragment>
-			</VirtualFeed>
-		</ContentViewProvider>
+						</VirtualFeed>
+					</ContentViewProvider>
+				</Stack>
+			{/if}
+		</div>
 	</Stack>
-{/if}
+	{#if !upvotesMode}
+		<FeedNav busy={$refreshState.busy} on:refresh={refreshInbox} />
+	{/if}
+</div>
 
 <script lang="ts">
-	import { Stack, Select, Icon } from 'sheodox-ui';
+	import { Stack, Select, Icon, focus } from 'sheodox-ui';
 	import { InboxListings, InboxSortOptions, InboxTypes } from '$lib/feed-filters';
 	import Comment from '$lib/comments/Comment.svelte';
 	import PrivateMessage from '$lib/PrivateMessage.svelte';
@@ -220,6 +303,7 @@
 	import { getAppContext } from '$lib/app-context';
 	import Title from '$lib/Title.svelte';
 	import VirtualFeed from '$lib/VirtualFeed.svelte';
+	import FeedNav from '$lib/FeedNav.svelte';
 	import { feedLoader } from '$lib/post-loader';
 	import type { CommentSortType } from 'lemmy-js-client';
 	import { createStatefulAction, navigateOnChange, parseDate, toRelativeTime } from '$lib/utils';
@@ -244,7 +328,7 @@
 
 	export let data;
 
-	let queryType = data.query.type;
+	$: queryType = data.query.type;
 
 	let formEl: HTMLFormElement;
 
@@ -273,12 +357,19 @@
 		endOfFeed = false,
 		loader: ReturnType<typeof initFeed>;
 
-	$: refreshState = createStatefulAction(async () => {
+	$: refreshState = createStatefulAction<void>(async () => {
 		checkUnread();
 		loader = initFeed(data);
 		cvStore.clear();
 		await more();
 	});
+
+	async function refreshInbox() {
+		if ($refreshState.busy) {
+			return;
+		}
+		await $refreshState.submit();
+	}
 
 	$: markAllReadState = createStatefulAction(async () => {
 		if (!jwt) {
@@ -301,11 +392,17 @@
 
 	type InboxData = Awaited<ReturnType<typeof fetchInboxPage>>;
 
-	async function onGotoRead() {
-		queryType = 'All';
-
+	async function selectType(type: string) {
+		if (type === queryType) {
+			return;
+		}
+		queryType = type;
 		await tick();
-		formEl.dispatchEvent(new Event('change'));
+		formEl.dispatchEvent(new Event('change', { bubbles: true }));
+	}
+
+	async function onGotoRead() {
+		await selectType('All');
 	}
 
 	function initFeed(data: PageData) {
