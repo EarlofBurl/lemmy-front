@@ -140,6 +140,15 @@
 
 	$: links = [
 		{ href: `/${$profile.instance}`, text: 'Home', icon: 'home' },
-		{ href: `/${$profile.instance}/communities`, text: 'Communities', icon: 'users' }
+		{ href: `/${$profile.instance}/communities`, text: 'Communities', icon: 'users' },
+		...(($siteMeta.my_user?.moderates?.length ?? 0) > 0
+			? [
+					{
+						href: `/${$profile.instance}?listing=ModeratorView`,
+						text: 'Moderator View',
+						icon: 'shield-halved'
+					}
+			  ]
+			: [])
 	];
 </script>

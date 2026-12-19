@@ -6,14 +6,16 @@
 		position: relative;
 		contain: layout;
 	}
-	.virtual-feed-space-remainder {
-		position: absolute;
-		height: 1px;
-		width: 1px;
-	}
 </style>
 
-<div class="virtual-feed-root" bind:this={virtualFeedRootEl} use:initScrollContainer>
+<!-- Keep the estimated full feed height on the root itself. This preserves the
+	scroll area and keeps sticky toolbars inside their parent for the whole feed. -->
+<div
+	class="virtual-feed-root"
+	bind:this={virtualFeedRootEl}
+	use:initScrollContainer
+	style:min-height="{feedMaxHeight}px"
+>
 	<div class="virtual-feed" bind:this={virtualFeedWindowEl} data-virtual-feed-size={feedSize}>
 		<div class="virtual-feed-content f-column" data-virtual-feed-rendered-count={visibleIndices.length}>
 			{#each visibleIndices as index (index)}
@@ -29,8 +31,6 @@
 		</InfiniteFeed>
 	</div>
 </div>
-
-<div class="virtual-feed-space-remainder" style:top="{feedMaxHeight}px" />
 
 <script lang="ts">
 	import { onDestroy, createEventDispatcher, setContext } from 'svelte';

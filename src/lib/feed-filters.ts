@@ -123,6 +123,12 @@ export const ListingOptions = (loggedIn: boolean, showModView?: boolean) => [
 	}
 ];
 
+// The main feed keeps moderation in its own sidebar link instead of the
+// listing buttons. ModeratorView URLs remain valid for that link and for sort
+// changes while it is active.
+export const MainFeedListingOptions = (loggedIn: boolean) =>
+	ListingOptions(loggedIn).filter((option) => option.value !== 'ModeratorView');
+
 export const PostSortOptions = [
 	{
 		value: 'Hot',

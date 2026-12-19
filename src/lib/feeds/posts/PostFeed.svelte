@@ -1,44 +1,135 @@
 <style lang="scss">
-	/* keep the filter/sort bar visible while scrolling the feed */
+	/* Keep the filter/sort bar visible while scrolling the feed. The virtual
+		feed root carries the full scroll height so this sticky element never
+		runs out of parent height when more posts are loaded. */
 	.toolbar {
 		position: sticky;
 		top: 0;
 		z-index: 30;
+		box-sizing: border-box;
+		width: 100%;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		flex-wrap: wrap;
 		background: var(--sx-gray-875);
+	}
+	.toolbar.top-feed {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		flex-wrap: nowrap;
+	}
+	.top-feed-form {
+		display: contents;
+	}
+	.toolbar-sort {
+		grid-column: 1;
+		grid-row: 1;
+		justify-self: start;
+		min-width: 0;
+	}
+	.listing-buttons {
+		grid-column: 2;
+		grid-row: 1;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+		min-width: 0;
+
+		.button {
+			white-space: nowrap;
+		}
+	}
+	.toolbar-layout {
+		grid-column: 3;
+		grid-row: 1;
+		justify-self: end;
+	}
+	@media (max-width: 700px) {
+		.toolbar.top-feed {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.toolbar-sort {
+			grid-column: 1;
+			grid-row: 1;
+		}
+		.toolbar-layout {
+			grid-column: 2;
+			grid-row: 1;
+		}
+		.listing-buttons {
+			grid-column: 1 / -1;
+			grid-row: 2;
+			justify-self: center;
+		}
 	}
 </style>
 
 <div class="post-feed f-1">
 	<Stack dir="column" gap={1}>
-		<div class="toolbar f-row justify-content-between align-items-center gap-4 p-4 f-wrap">
-			<form method="GET" use:navigateOnChange>
-				<section>
-					<Stack gap={4} align="center" cl="f-wrap" dir="r">
-						{#if typeOptions}
-							<Select bind:value={selectedType} label="Type" name="type">
-								{#each typeOptions as opt}
-									<option value={opt.value}>{opt.label}</option>
-								{/each}
-							</Select>
-						{/if}
-						{#if listingOptions}
-							<Select bind:value={selectedListing} label="Listing" name="listing">
-								{#each listingOptions as opt}
-									<option value={opt.value}>{opt.label}</option>
-								{/each}
-							</Select>
-						{/if}
-						{#if sortOptions}
+		<div class="toolbar p-4" class:top-feed={feedType === 'top'}>
+			<form method="GET" use:navigateOnChange bind:this={filterForm} class:top-feed-form={feedType === 'top'}>
+				{#if feedType === 'top'}
+					{#if sortOptions}
+						<div class="toolbar-sort">
 							<Select label="Post Sort" bind:value={selectedSort} name="sort" required>
 								{#each sortOptions as opt}
 									<option value={opt.value}>{opt.label}</option>
 								{/each}
 							</Select>
-						{/if}
-					</Stack>
-				</section>
+						</div>
+					{/if}
+					<input type="hidden" name="listing" value={selectedListing} />
+					{#if listingOptions}
+						<div class="listing-buttons" role="group" aria-label="Listing">
+							{#each listingOptions as opt}
+								<button
+									type="button"
+									class="button secondary"
+									data-listing={opt.value}
+									disabled={opt.disabled}
+									aria-pressed={selectedListing === opt.value}
+									on:click={() => selectListing(opt.value)}
+								>
+									{opt.label}
+								</button>
+							{/each}
+						</div>
+					{/if}
+				{:else}
+					<section>
+						<Stack gap={4} align="center" cl="f-wrap" dir="r">
+							{#if typeOptions}
+								<Select bind:value={selectedType} label="Type" name="type">
+									{#each typeOptions as opt}
+										<option value={opt.value}>{opt.label}</option>
+									{/each}
+								</Select>
+							{/if}
+							{#if listingOptions}
+								<Select bind:value={selectedListing} label="Listing" name="listing">
+									{#each listingOptions as opt}
+										<option value={opt.value}>{opt.label}</option>
+									{/each}
+								</Select>
+							{/if}
+							{#if sortOptions}
+								<Select label="Post Sort" bind:value={selectedSort} name="sort" required>
+									{#each sortOptions as opt}
+										<option value={opt.value}>{opt.label}</option>
+									{/each}
+								</Select>
+							{/if}
+						</Stack>
+					</section>
+				{/if}
 			</form>
-			<MiniPostLayoutSelector />
+			<div class="toolbar-layout">
+				<MiniPostLayoutSelector />
+			</div>
 		</div>
 
 		<div class="p-2" class:layout-card={$postPreviewLayout === 'CARD'}>
@@ -87,12 +178,13 @@
 
 <script lang="ts">
 	import { Stack, Select } from 'sheodox-ui';
+	import { tick } from 'svelte';
 	import FeedNav from '$lib/FeedNav.svelte';
 	import {
 		NormalFeedTypeOptions,
 		type FeedType,
 		UserFeedTypeOptions,
-		ListingOptions,
+		MainFeedListingOptions,
 		postSortOptionsFor,
 		UserSortOptions
 	} from '$lib/feed-filters';
@@ -107,7 +199,6 @@
 	import CommentLayout from './CommentLayout.svelte';
 	import type { VirtualFeedAPI } from '$lib/virtual-feed';
 	import type { PostLayoutAPI } from './post-utils';
-	import { getAppContext } from '$lib/app-context';
 	import { markReadOnScroll } from './scroll-read';
 	import { getSoftwareProfile, normalizeHost, softwareProfiles } from '$lib/piefed/software';
 
@@ -120,9 +211,9 @@
 	export let selectedListing: string;
 	export let selectedSort: string;
 
+	let filterForm: HTMLFormElement;
 	const cvStore = getContentViewStore();
 	const { postPreviewLayout, markReadOnScroll: markReadOnScrollSetting } = getSettingsContext();
-	const { siteMeta } = getAppContext();
 	// which filters should be shown for this type of content
 	$: softwareProfile = $softwareProfiles[normalizeHost($profile.instance)] ?? getSoftwareProfile($profile.instance);
 	$: typeOptions = getTypeOptions(feedType);
@@ -147,6 +238,8 @@
 
 	function getTypeOptions(feedType: FeedType) {
 		switch (feedType) {
+			case 'top':
+				return null;
 			case 'user':
 				return UserFeedTypeOptions(isMyFeed);
 
@@ -158,7 +251,7 @@
 	function getListingOptions(feedType: FeedType) {
 		switch (feedType) {
 			case 'top':
-				return ListingOptions($profile.loggedIn, ($siteMeta.my_user?.moderates?.length ?? 0) > 0);
+				return MainFeedListingOptions($profile.loggedIn);
 
 			default:
 				return null;
@@ -175,5 +268,14 @@
 			default:
 				return postSortOptionsFor(isPiefed);
 		}
+	}
+
+	async function selectListing(listing: string) {
+		if (listing === selectedListing) {
+			return;
+		}
+		selectedListing = listing;
+		await tick();
+		filterForm.dispatchEvent(new Event('change', { bubbles: true }));
 	}
 </script>

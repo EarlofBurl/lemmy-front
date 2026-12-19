@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSortOptionsFor, defaultSortValueFor, postSortOptionsFor } from './feed-filters';
+import { defaultSortOptionsFor, defaultSortValueFor, MainFeedListingOptions, postSortOptionsFor } from './feed-filters';
 import { ALPHA_DEFAULT_SORTS, ALPHA_POST_LIST_SORTS } from './piefed/capabilities';
 
 describe('backend-specific sort options', () => {
@@ -25,5 +25,18 @@ describe('backend-specific sort options', () => {
 		expect(defaultSortValueFor('MostComments', true)).toBe('Hot');
 		expect(defaultSortValueFor('Active', true)).toBe('Active');
 		expect(defaultSortValueFor('TopDay', false)).toBe('TopDay');
+	});
+});
+
+describe('main feed listing buttons', () => {
+	it('offers only Subscribed, Local and All', () => {
+		expect(MainFeedListingOptions(true).map((option) => option.value)).toEqual(['Subscribed', 'Local', 'All']);
+	});
+
+	it('disables Subscribed for logged-out users without hiding the other listings', () => {
+		const options = MainFeedListingOptions(false);
+		expect(options.find((option) => option.value === 'Subscribed')?.disabled).toBe(true);
+		expect(options.find((option) => option.value === 'Local')?.disabled).toBeUndefined();
+		expect(options.find((option) => option.value === 'All')?.disabled).toBeUndefined();
 	});
 });
