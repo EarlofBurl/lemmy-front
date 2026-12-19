@@ -27,16 +27,21 @@ export const createLemmyClient = (
 	// completely unaffected.
 	const host = instanceUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '');
 	if (getSoftware(host) === 'piefed') {
-		const resolvedJwt: string | undefined = jwt ?? (useProfile ? (get(profile).jwt as string | undefined) : undefined);
+		// NOTE: resolve the jwt lazily (at request time), never synchronously
+		// here — profiles.ts creates clients during its own module init, and
+		// touching `profile` then would hit the temporal dead zone.
+		const resolveJwt = (): string | undefined =>
+			jwt ?? (useProfile ? (get(profile).jwt as string | undefined) : undefined);
 		const piefedFetch = async (input: URL | RequestInfo, init?: RequestInit | undefined) => {
+			const token = resolveJwt();
 			const headers = {
 				...((init?.headers as Record<string, string>) ?? {}),
-				...(resolvedJwt ? { Authorization: `Bearer ${resolvedJwt}` } : {})
+				...(token ? { Authorization: `Bearer ${token}` } : {})
 			};
 			return fetch(input, { ...init, headers });
 		};
 		return {
-			client: createPiefedLemmyHttp(instanceUrl, resolvedJwt ?? undefined),
+			client: createPiefedLemmyHttp(instanceUrl, resolveJwt),
 			fetchFunction: piefedFetch
 		};
 	}

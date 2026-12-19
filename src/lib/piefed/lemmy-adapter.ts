@@ -223,11 +223,11 @@ function mapPrivateMessageView(v: AlphaPrivateMessageView): PrivateMessageView {
  * Wraps a PiefedClient so it can be used wherever the app expects a
  * LemmyHttp. Unsupported methods throw PiefedUnsupportedError.
  */
-export function createPiefedLemmyHttp(baseUrl: string, jwt?: string): LemmyHttp {
+export function createPiefedLemmyHttp(baseUrl: string, getJwt?: () => string | undefined): LemmyHttp {
 	const client = new PiefedClient(baseUrl);
-	if (jwt) {
-		client.setJwt(jwt);
-	}
+	// NOTE: getJwt is only ever evaluated at call time (in the proxy below),
+	// never during creation — profiles.ts creates clients during its own
+	// module init, and resolving the profile store then would hit the TDZ.
 
 	const supported: Record<string, (...args: never[]) => Promise<unknown>> = {
 		login: async (form: Login): Promise<LoginResponse> => {
@@ -236,7 +236,7 @@ export function createPiefedLemmyHttp(baseUrl: string, jwt?: string): LemmyHttp 
 		},
 		getSite: async (): Promise<GetSiteResponse> => {
 			const site = await client.getSite();
-			if (jwt) {
+			if (getJwt?.()) {
 				try {
 					const me = await client.getMyUser();
 					site.my_user = mapMyUser(me);
@@ -333,6 +333,8 @@ export function createPiefedLemmyHttp(baseUrl: string, jwt?: string): LemmyHttp 
 			if (prop === 'setJwt') {
 				return (token: string | undefined) => client.setJwt(token);
 			}
+			// refresh the token at call time (login rotates it)
+			client.setJwt(getJwt?.());
 			const fn = supported[prop];
 			if (fn) {
 				return fn;
