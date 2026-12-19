@@ -4,6 +4,8 @@ import { createAutoExpireToast } from 'sheodox-ui';
 import { getMessageFromError } from './error-messages';
 import { profile } from './profiles/profiles';
 import { get } from 'svelte/store';
+import { getSoftware } from './piefed/software';
+import { createPiefedLemmyHttp } from './piefed/lemmy-adapter';
 
 function tryParse(str: string) {
 	try {
@@ -16,7 +18,29 @@ function tryParse(str: string) {
 export const createLemmyClient = (
 	instanceUrl: string,
 	{ onExpire, useProfile = true, jwt }: { onExpire?: () => unknown; useProfile?: boolean; jwt?: string }
-) => {
+): {
+	client: LemmyHttp;
+	fetchFunction: (input: URL | RequestInfo, init?: RequestInit) => Promise<Response>;
+} => {
+	// PoC: instances detected as PieFed use the alpha-API adapter instead of
+	// LemmyHttp. Detection defaults to 'lemmy', so existing instances are
+	// completely unaffected.
+	const host = instanceUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+	if (getSoftware(host) === 'piefed') {
+		const resolvedJwt: string | undefined = jwt ?? (useProfile ? (get(profile).jwt as string | undefined) : undefined);
+		const piefedFetch = async (input: URL | RequestInfo, init?: RequestInit | undefined) => {
+			const headers = {
+				...((init?.headers as Record<string, string>) ?? {}),
+				...(resolvedJwt ? { Authorization: `Bearer ${resolvedJwt}` } : {})
+			};
+			return fetch(input, { ...init, headers });
+		};
+		return {
+			client: createPiefedLemmyHttp(instanceUrl, resolvedJwt ?? undefined),
+			fetchFunction: piefedFetch
+		};
+	}
+
 	const fetchFunction = async (input: URL | RequestInfo, init?: RequestInit | undefined) => {
 		if (!init) {
 			init = {};

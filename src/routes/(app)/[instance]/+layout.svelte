@@ -126,6 +126,18 @@
 		opacity: 0.7;
 		margin: 0;
 	}
+	.piefed-banner {
+		position: fixed;
+		top: var(--app-header-height);
+		left: 0;
+		right: 0;
+		z-index: 999;
+		padding: 0.4rem 1rem;
+		font-size: 0.85rem;
+		background: var(--sx-orange-transparent, rgba(255, 140, 0, 0.15));
+		border-bottom: 1px solid var(--sx-gray-transparent-dark);
+		text-align: center;
+	}
 	.notification-inbox-link {
 		justify-content: center;
 		border-top: 1px solid var(--sx-gray-transparent-dark);
@@ -266,6 +278,13 @@
 	</div>
 </Header>
 
+{#if isPiefed}
+	<div class="piefed-banner">
+		<strong>PieFed PoC:</strong> Diese Instanz läuft über den PieFed-Adapter — Lesen, Login und Feeds funktionieren, viele
+		andere Funktionen (Voten, Kommentieren, Modlog, …) noch nicht.
+	</div>
+{/if}
+
 <div class="f-row f-1 root-layout-content" class:pure-theme={$pureTheme}>
 	<Toasts />
 	<Modals />
@@ -337,6 +356,7 @@
 	} from '$lib/notifications';
 	import { checkScoreMilestones } from '$lib/milestones';
 	import { resyncReadStates } from '$lib/feeds/posts/scroll-read';
+	import { getSoftware } from '$lib/piefed/software';
 	import { AlexandriteSettingsDefaults } from '$lib/settings-context';
 	import {
 		colorScheme,
@@ -361,6 +381,8 @@
 
 	$: client = $profile.client;
 	$: jwt = $profile.jwt;
+	// PoC: banner when this instance runs PieFed (read-only adapter)
+	$: isPiefed = getSoftware($profile.instance) === 'piefed';
 
 	const unreadCount = writable(0),
 		unreadReportCount = writable(0);

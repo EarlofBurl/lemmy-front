@@ -1,0 +1,234 @@
+/**
+ * LemmyHttp-compatible adapter over the PieFed alpha API (PoC).
+ *
+ * Implements the read paths the app needs for browsing (site, login,
+ * posts, post, comments, community, person, unread count) by mapping
+ * PieFed alpha responses into lemmy-js-client shapes. Every other method
+ * throws a PiefedUnsupportedError with a clear message — feature gating
+ * in the UI comes later, for the PoC a loud error beats silent breakage.
+ */
+import type {
+	CommunityAggregates,
+	CommunityModeratorView,
+	CommunityView,
+	GetCommentsResponse,
+	GetCommunityResponse,
+	GetPersonDetailsResponse,
+	GetPostResponse,
+	GetPostsResponse,
+	GetSiteResponse,
+	GetUnreadCountResponse,
+	LemmyHttp,
+	LocalUser,
+	Login,
+	LoginResponse,
+	MyUserInfo,
+	Person,
+	PersonView
+} from 'lemmy-js-client';
+import {
+	PiefedClient,
+	mapCommunity,
+	mapPerson,
+	mapPostView,
+	mapCommentView,
+	type AlphaCommunityViewRaw,
+	type AlphaMyUserResponse,
+	type AlphaPersonViewRaw
+} from './client';
+
+export class PiefedUnsupportedError extends Error {
+	constructor(method: string) {
+		super(`"${method}" is not supported on PieFed yet (PoC)`);
+		this.name = 'PiefedUnsupportedError';
+	}
+}
+
+function num(v: number | string | undefined): number {
+	const n = Number(v);
+	return Number.isFinite(n) ? n : 0;
+}
+
+function mapCommunityView(v: AlphaCommunityViewRaw): CommunityView {
+	const c = v.counts;
+	const counts: CommunityAggregates = {
+		community_id: v.community.id,
+		subscribers: num(c.total_subscriptions_count) || num(c.subscriptions_count),
+		posts: num(c.post_count),
+		comments: num(c.post_reply_count),
+		published: typeof c.published === 'string' ? c.published : v.community.published,
+		users_active_day: num(c.active_daily),
+		users_active_week: num(c.active_weekly),
+		users_active_month: num(c.active_monthly),
+		users_active_half_year: num(c.active_6monthly),
+		subscribers_local: 0
+	};
+	return {
+		community: mapCommunity(v.community),
+		subscribed: v.subscribed as CommunityView['subscribed'],
+		blocked: v.blocked,
+		counts,
+		banned_from_community: false
+	};
+}
+
+function mapPersonView(v: AlphaPersonViewRaw): PersonView {
+	const person: Person = { ...mapPerson(v.person), bio: v.person.about };
+	return {
+		person,
+		counts: {
+			person_id: v.person.id,
+			post_count: v.counts.post_count ?? 0,
+			comment_count: v.counts.comment_count ?? 0
+		},
+		is_admin: v.is_admin
+	};
+}
+
+/** Maps the alpha /user/me response into a Lemmy MyUserInfo (best effort). */
+function mapMyUser(me: AlphaMyUserResponse): MyUserInfo {
+	const lu = me.local_user_view?.local_user ?? {};
+	const personId = lu.person_id ?? lu.user_id ?? me.local_user_view?.person?.id ?? 0;
+	const localUser = {
+		id: lu.id ?? personId,
+		person_id: personId,
+		show_nsfw: (lu.show_nsfw as boolean) ?? true,
+		theme: (lu.theme as string) ?? 'browser',
+		default_sort_type: (lu.default_sort_type as LocalUser['default_sort_type']) ?? 'Active',
+		default_listing_type: (lu.default_listing_type as LocalUser['default_listing_type']) ?? 'All',
+		interface_language: (lu.interface_language as string) ?? 'en',
+		show_avatars: (lu.show_avatars as boolean) ?? true,
+		send_notifications_to_email: (lu.send_notifications_to_email as boolean) ?? false,
+		show_scores: (lu.show_scores as boolean) ?? true,
+		show_bot_accounts: (lu.show_bot_accounts as boolean) ?? true,
+		show_read_posts: (lu.show_read_posts as boolean) ?? true,
+		email_verified: (lu.email_verified as boolean) ?? false,
+		accepted_application: (lu.accepted_application as boolean) ?? true,
+		open_links_in_new_tab: (lu.open_links_in_new_tab as boolean) ?? false,
+		blur_nsfw: (lu.blur_nsfw as boolean) ?? true,
+		auto_expand: (lu.auto_expand as boolean) ?? false,
+		infinite_scroll_enabled: (lu.infinite_scroll_enabled as boolean) ?? true,
+		admin: (lu.admin as boolean) ?? false,
+		post_listing_mode: (lu.post_listing_mode as LocalUser['post_listing_mode']) ?? 'Card',
+		enable_keyboard_navigation: (lu.enable_keyboard_navigation as boolean) ?? true,
+		enable_animated_images: (lu.enable_animated_images as boolean) ?? true,
+		collapse_bot_comments: (lu.collapse_bot_comments as boolean) ?? false
+	} as LocalUser;
+
+	const person = me.local_user_view?.person;
+	return {
+		local_user_view: {
+			local_user: localUser,
+			local_user_vote_display_mode: {
+				local_user_id: personId,
+				score: true,
+				upvotes: true,
+				downvotes: true,
+				upvote_percentage: false
+			},
+			person: person ? { ...mapPerson(person), bio: (person as { about?: string }).about } : ({} as Person),
+			counts: {
+				person_id: personId,
+				post_count: me.local_user_view?.counts?.post_count ?? 0,
+				comment_count: me.local_user_view?.counts?.comment_count ?? 0
+			}
+		},
+		follows: (me.follows ?? []) as MyUserInfo['follows'],
+		moderates: (me.moderates ?? []) as MyUserInfo['moderates'],
+		community_blocks: (me.community_blocks ?? []) as MyUserInfo['community_blocks'],
+		instance_blocks: (me.instance_blocks ?? []) as MyUserInfo['instance_blocks'],
+		person_blocks: (me.person_blocks ?? []) as MyUserInfo['person_blocks'],
+		discussion_languages: (me.discussion_languages ?? []) as MyUserInfo['discussion_languages']
+	};
+}
+
+/**
+ * Wraps a PiefedClient so it can be used wherever the app expects a
+ * LemmyHttp. Unsupported methods throw PiefedUnsupportedError.
+ */
+export function createPiefedLemmyHttp(baseUrl: string, jwt?: string): LemmyHttp {
+	const client = new PiefedClient(baseUrl);
+	if (jwt) {
+		client.setJwt(jwt);
+	}
+
+	const supported: Record<string, (...args: never[]) => Promise<unknown>> = {
+		login: async (form: Login): Promise<LoginResponse> => {
+			const res = await client.login(form.username_or_email, form.password);
+			return { jwt: res.jwt, registration_created: false, verify_email_sent: false };
+		},
+		getSite: async (): Promise<GetSiteResponse> => {
+			const site = await client.getSite();
+			if (jwt) {
+				try {
+					const me = await client.getMyUser();
+					site.my_user = mapMyUser(me);
+				} catch {
+					// token invalid/expired — leave my_user unset, the app
+					// treats that as "session expired"
+				}
+			}
+			return site;
+		},
+		getPosts: async (form: {
+			limit?: number;
+			page?: number;
+			sort?: string;
+			type_?: string;
+			community_name?: string;
+		}): Promise<GetPostsResponse> => client.getPosts(form),
+		getPost: async (form: { id?: number }): Promise<GetPostResponse> => {
+			const res = await client.getPost(form.id ?? 0);
+			return {
+				post_view: mapPostView(res.post_view),
+				community_view: mapCommunityView(res.community_view),
+				moderators: (res.moderators ?? []) as CommunityModeratorView[],
+				cross_posts: (res.cross_posts ?? []).map(mapPostView)
+			};
+		},
+		getComments: async (form: {
+			limit?: number;
+			page?: number;
+			post_id?: number;
+			parent_id?: number;
+		}): Promise<GetCommentsResponse> => client.getComments(form),
+		getCommunity: async (form: { id?: number; name?: string }): Promise<GetCommunityResponse> => {
+			const res = await client.getCommunity(form);
+			return {
+				community_view: mapCommunityView(res.community_view),
+				moderators: (res.moderators ?? []) as CommunityModeratorView[],
+				discussion_languages: (res.discussion_languages ?? []) as GetCommunityResponse['discussion_languages']
+			};
+		},
+		getPersonDetails: async (form: {
+			username?: string;
+			person_id?: number;
+			limit?: number;
+			page?: number;
+		}): Promise<GetPersonDetailsResponse> => {
+			const res = await client.getPersonDetails(form);
+			return {
+				person_view: mapPersonView(res.person_view),
+				posts: (res.posts ?? []).map(mapPostView),
+				comments: (res.comments ?? []).map(mapCommentView),
+				moderates: (res.moderates ?? []) as CommunityModeratorView[]
+			};
+		},
+		getUnreadCount: async (): Promise<GetUnreadCountResponse> => client.getUnreadCount()
+	};
+
+	return new Proxy({} as LemmyHttp, {
+		get(_target, prop: string) {
+			if (prop === 'setJwt') {
+				return (token: string | undefined) => client.setJwt(token);
+			}
+			const fn = supported[prop];
+			if (fn) {
+				return fn;
+			}
+			return () => {
+				throw new PiefedUnsupportedError(prop);
+			};
+		}
+	});
+}

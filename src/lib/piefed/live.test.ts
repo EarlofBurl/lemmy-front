@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { detectSoftware, PiefedClient } from './client';
+import { createPiefedLemmyHttp, PiefedUnsupportedError } from './lemmy-adapter';
 
 // piefed.social times out from node fetch on some networks (works via curl),
 // piefed.world is reachable — override with PIEFED_INSTANCE if needed
@@ -52,4 +53,38 @@ describe.skipIf(!runLive)('piefed live smoke', () => {
 		expect(res.comments.length).toBeGreaterThan(0);
 		expect(res.comments[0].comment.content).toBeTruthy();
 	}, 20000);
+
+	it('adapter: getSite / getPosts / getPost / getComments / getCommunity work through the LemmyHttp surface', async () => {
+		const client = createPiefedLemmyHttp(INSTANCE);
+
+		const site = await client.getSite();
+		console.log(`[live|adapter] site: ${site.site_view.site.name}`);
+		expect(site.site_view.site.name).toBeTruthy();
+
+		const feed = await client.getPosts({ limit: 3, sort: 'Hot', type_: 'All' });
+		expect(feed.posts.length).toBeGreaterThan(0);
+		const first = feed.posts[0];
+		console.log(`[live|adapter] first post: "${first.post.name}" by ${first.creator.name}`);
+
+		const post = await client.getPost({ id: first.post.id });
+		console.log(`[live|adapter] single post: "${post.post_view.post.name}"`);
+		expect(post.post_view.post.id).toBe(first.post.id);
+
+		const comments = await client.getComments({ post_id: first.post.id, limit: 5 });
+		console.log(`[live|adapter] comments on post: ${comments.comments.length}`);
+
+		// the app passes the qualified name from the URL (name@instance for
+		// remote communities) — PieFed needs that form for remote lookups
+		const qualifiedName = first.community.local
+			? first.community.name
+			: `${first.community.name}@${new URL(first.community.actor_id).hostname}`;
+		const community = await client.getCommunity({ name: qualifiedName });
+		console.log(`[live|adapter] community: ${community.community_view.community.name} (${qualifiedName})`);
+		expect(community.community_view.community.name).toBeTruthy();
+	}, 30000);
+
+	it('adapter: unsupported methods throw a clear error', () => {
+		const client = createPiefedLemmyHttp(INSTANCE);
+		expect(() => (client as unknown as { vote: () => void }).vote()).toThrow(PiefedUnsupportedError);
+	});
 });

@@ -80,7 +80,9 @@
 	>
 {/if}
 
-<a href="/{config.forcedInstance || config.defaultInstance}/about" class="text-align-center inline-link">About lemmy-front / Support Development</a>
+<a href="/{config.forcedInstance || config.defaultInstance}/about" class="text-align-center inline-link"
+	>About lemmy-front / Support Development</a
+>
 
 <script lang="ts">
 	import { Alert, Icon, TextInput, Stack, ExternalLink } from 'sheodox-ui';
@@ -89,6 +91,7 @@
 	import Separator from '$lib/Separator.svelte';
 	import Title from '$lib/Title.svelte';
 	import { createLemmyClient } from '$lib/lemmy-client.js';
+	import { detectAndStoreSoftware } from '$lib/piefed/software';
 	import type { GetSiteResponse, Login } from 'lemmy-js-client';
 	import Profiles from './Profiles.svelte';
 	import { getMessageFromError } from '$lib/error-messages.js';
@@ -138,6 +141,10 @@
 		}
 
 		const baseUrl = 'https://' + instance;
+
+		// detect the backend software first (lemmy vs piefed) so the factory
+		// hands out the right client — defaults to lemmy on any error
+		await detectAndStoreSoftware(instance);
 
 		// temporary client to test connection and server details first, then login.
 		// a new client is used after that once a jwt is obtained

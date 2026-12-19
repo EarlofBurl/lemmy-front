@@ -20,6 +20,7 @@ import type {
 	GetCommentsResponse,
 	GetPostsResponse,
 	GetSiteResponse,
+	GetUnreadCountResponse,
 	Person,
 	Post,
 	PostAggregates,
@@ -33,7 +34,7 @@ export type Software = 'lemmy' | 'piefed';
  * PieFed alpha response shapes (as measured live, partial on purpose) *
  * ------------------------------------------------------------------ */
 
-interface AlphaPerson {
+export interface AlphaPerson {
 	id: number;
 	user_name: string;
 	title?: string;
@@ -50,7 +51,7 @@ interface AlphaPerson {
 	extra_fields?: unknown[];
 }
 
-interface AlphaCommunity {
+export interface AlphaCommunity {
 	id: number;
 	name: string;
 	title: string;
@@ -70,7 +71,7 @@ interface AlphaCommunity {
 	banned: boolean;
 }
 
-interface AlphaPost {
+export interface AlphaPost {
 	id: number;
 	title: string;
 	url?: string;
@@ -94,7 +95,7 @@ interface AlphaPost {
 	instance_sticky?: boolean;
 }
 
-interface AlphaPostAggregates {
+export interface AlphaPostAggregates {
 	post_id: number;
 	comments: number;
 	score: number;
@@ -105,7 +106,7 @@ interface AlphaPostAggregates {
 	cross_posts?: number;
 }
 
-interface AlphaPostView {
+export interface AlphaPostView {
 	post: AlphaPost;
 	creator: AlphaPerson;
 	community: AlphaCommunity;
@@ -124,7 +125,7 @@ interface AlphaPostView {
 	filtered?: boolean;
 }
 
-interface AlphaComment {
+export interface AlphaComment {
 	id: number;
 	user_id: number;
 	post_id: number;
@@ -140,7 +141,7 @@ interface AlphaComment {
 	language_id: number;
 }
 
-interface AlphaCommentView {
+export interface AlphaCommentView {
 	comment: AlphaComment;
 	creator: AlphaPerson;
 	post: AlphaPost;
@@ -163,7 +164,7 @@ interface AlphaCommentView {
 	my_vote?: number;
 }
 
-interface AlphaSite {
+export interface AlphaSite {
 	actor_id: string;
 	name: string;
 	sidebar?: string;
@@ -179,7 +180,7 @@ interface AlphaSite {
 	all_languages?: { id: number; code: string; name: string }[];
 }
 
-interface AlphaSiteResponse {
+export interface AlphaSiteResponse {
 	admins: { person: AlphaPerson; counts: unknown; is_admin: boolean }[];
 	site: AlphaSite;
 	version: string;
@@ -515,12 +516,111 @@ export class PiefedClient {
 		};
 	}
 
-	async getComments(form: { limit?: number; page?: number; post_id?: number }): Promise<GetCommentsResponse> {
+	async getComments(form: {
+		limit?: number;
+		page?: number;
+		post_id?: number;
+		parent_id?: number;
+	}): Promise<GetCommentsResponse> {
 		const params = new URLSearchParams();
 		if (form.limit) params.set('limit', String(form.limit));
 		if (form.page) params.set('page', String(form.page));
 		if (form.post_id) params.set('post_id', String(form.post_id));
+		if (form.parent_id) params.set('parent_id', String(form.parent_id));
 		const res = await this.request<{ comments: AlphaCommentView[] }>(`/comment/list?${params.toString()}`);
 		return { comments: res.comments.map(mapCommentView) };
 	}
+
+	/** Raw alpha single-post response (adapter maps it to Lemmy shapes). */
+	async getPost(id: number): Promise<AlphaPostResponse> {
+		return this.request<AlphaPostResponse>(`/post?id=${id}`);
+	}
+
+	/** Raw alpha community response. */
+	async getCommunity(form: { id?: number; name?: string }): Promise<AlphaCommunityResponse> {
+		const params = new URLSearchParams();
+		if (form.id) params.set('id', String(form.id));
+		if (form.name) params.set('name', form.name);
+		return this.request<AlphaCommunityResponse>(`/community?${params.toString()}`);
+	}
+
+	/** Raw alpha person details (person_id works reliably; username is flaky). */
+	async getPersonDetails(form: {
+		username?: string;
+		person_id?: number;
+		limit?: number;
+		page?: number;
+	}): Promise<AlphaPersonDetailsResponse> {
+		const params = new URLSearchParams();
+		if (form.person_id) params.set('person_id', String(form.person_id));
+		if (form.username) params.set('username', form.username);
+		if (form.limit) params.set('limit', String(form.limit));
+		if (form.page) params.set('page', String(form.page));
+		params.set('include_content', 'true');
+		return this.request<AlphaPersonDetailsResponse>(`/user?${params.toString()}`);
+	}
+
+	/** Current user (for my_user in the site response). */
+	async getMyUser(): Promise<AlphaMyUserResponse> {
+		return this.request<AlphaMyUserResponse>('/user/me');
+	}
+
+	async getUnreadCount(): Promise<GetUnreadCountResponse> {
+		const res = await this.request<{ replies: number; mentions: number; private_messages: number }>(
+			'/user/unread_count'
+		);
+		return {
+			replies: res.replies ?? 0,
+			mentions: res.mentions ?? 0,
+			private_messages: res.private_messages ?? 0
+		};
+	}
+}
+
+/* raw alpha response types used by the LemmyHttp adapter */
+export interface AlphaCommunityViewRaw {
+	community: AlphaCommunity;
+	subscribed: string;
+	blocked: boolean;
+	counts: Record<string, number | string | undefined>;
+}
+
+export interface AlphaPostResponse {
+	post_view: AlphaPostView;
+	community_view: AlphaCommunityViewRaw;
+	moderators: unknown[];
+	cross_posts: AlphaPostView[];
+}
+
+export interface AlphaCommunityResponse {
+	community_view: AlphaCommunityViewRaw;
+	moderators: unknown[];
+	discussion_languages: number[];
+}
+
+export interface AlphaPersonViewRaw {
+	person: AlphaPerson & { about?: string };
+	counts: { post_count?: number; comment_count?: number };
+	is_admin: boolean;
+}
+
+export interface AlphaPersonDetailsResponse {
+	person_view: AlphaPersonViewRaw;
+	posts: AlphaPostView[];
+	comments: AlphaCommentView[];
+	moderates: unknown[];
+}
+
+export interface AlphaMyUserResponse {
+	local_user_view?: {
+		local_user?: Record<string, unknown> & { id?: number; user_id?: number; person_id?: number };
+		person?: AlphaPerson;
+		counts?: { post_count?: number; comment_count?: number };
+	};
+	follows?: unknown[];
+	moderates?: unknown[];
+	community_blocks?: unknown[];
+	instance_blocks?: unknown[];
+	person_blocks?: unknown[];
+	discussion_languages?: unknown[];
 }
