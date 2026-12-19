@@ -43,6 +43,7 @@ import {
 	mapCommentView,
 	type AlphaCommentReplyView,
 	type AlphaCommunityViewRaw,
+	type AlphaSearchResponse,
 	type AlphaMyUserResponse,
 	type AlphaPersonViewRaw,
 	type AlphaPrivateMessageView
@@ -149,7 +150,12 @@ function mapMyUser(me: AlphaMyUserResponse): MyUserInfo {
 		community_blocks: (me.community_blocks ?? []) as MyUserInfo['community_blocks'],
 		instance_blocks: (me.instance_blocks ?? []) as MyUserInfo['instance_blocks'],
 		person_blocks: (me.person_blocks ?? []) as MyUserInfo['person_blocks'],
-		discussion_languages: (me.discussion_languages ?? []) as MyUserInfo['discussion_languages']
+		// alpha returns LanguageView objects; the app expects language ids
+		discussion_languages: (me.discussion_languages ?? []).map((l: unknown) => {
+			if (typeof l === 'number') return l;
+			const o = l as { id?: number; language?: { id?: number }; language_id?: number };
+			return o.id ?? o.language_id ?? o.language?.id ?? 0;
+		}) as MyUserInfo['discussion_languages']
 	};
 }
 
@@ -253,6 +259,8 @@ export function createPiefedLemmyHttp(baseUrl: string, getJwt?: () => string | u
 			sort?: string;
 			type_?: string;
 			community_name?: string;
+			saved_only?: boolean;
+			liked_only?: boolean;
 		}): Promise<GetPostsResponse> => client.getPosts(form),
 		getPost: async (form: { id?: number }): Promise<GetPostResponse> => {
 			const res = await client.getPost(form.id ?? 0);
@@ -325,6 +333,37 @@ export function createPiefedLemmyHttp(baseUrl: string, getJwt?: () => string | u
 		getPrivateMessages: async (form: { unread_only?: boolean; page?: number; limit?: number; creator_id?: number }) => {
 			const res = await client.getPrivateMessages(form);
 			return { private_messages: (res.private_messages ?? []).map(mapPrivateMessageView) };
+		},
+		createPost: async (form: {
+			name: string;
+			community_id: number;
+			url?: string;
+			body?: string;
+			nsfw?: boolean;
+			language_id?: number;
+			alt_text?: string;
+		}) => {
+			const res = await client.createPost(form);
+			return { post_view: mapPostView(res.post_view) };
+		},
+		search: async (form: {
+			q: string;
+			type_?: string;
+			sort?: string;
+			listing_type?: string;
+			page?: number;
+			limit?: number;
+			community_id?: number;
+			community_name?: string;
+		}) => {
+			const res: AlphaSearchResponse = await client.search(form);
+			return {
+				type_: res.type_,
+				posts: (res.posts ?? []).map(mapPostView),
+				comments: (res.comments ?? []).map(mapCommentView),
+				communities: (res.communities ?? []).map(mapCommunityView),
+				users: (res.users ?? []).map(mapPersonView)
+			};
 		}
 	};
 

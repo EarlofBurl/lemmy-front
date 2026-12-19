@@ -237,3 +237,49 @@ describe('PiefedClient write paths', () => {
 		expect(JSON.parse(init.body)).toEqual({ post_id: 100, save: true });
 	});
 });
+
+describe('PiefedClient saved/search/createPost', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('getPosts passes saved_only through', async () => {
+		const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ posts: [] }), { status: 200 }));
+		vi.stubGlobal('fetch', fetchMock);
+		const client = new PiefedClient('https://piefed.example');
+		await client.getPosts({ limit: 10, saved_only: true, type_: 'Subscribed' });
+		const [url] = fetchMock.mock.calls[0];
+		expect(url).toContain('saved_only=true');
+	});
+
+	it('createPost maps lemmy name -> alpha title', async () => {
+		const fetchMock = vi.fn().mockResolvedValue(
+			new Response(JSON.stringify({ post_view: alphaPostView, community_view: {}, moderators: [], cross_posts: [] }), {
+				status: 200
+			})
+		);
+		vi.stubGlobal('fetch', fetchMock);
+		const client = new PiefedClient('https://piefed.example');
+		await client.createPost({ name: 'My post', community_id: 7, body: 'text', language_id: 2 });
+		const [url, init] = fetchMock.mock.calls[0];
+		expect(url).toBe('https://piefed.example/api/alpha/post');
+		expect(init.method).toBe('POST');
+		expect(JSON.parse(init.body)).toMatchObject({ title: 'My post', community_id: 7, body: 'text', language_id: 2 });
+	});
+
+	it('search passes q and type_ as query params', async () => {
+		const fetchMock = vi.fn().mockResolvedValue(
+			new Response(JSON.stringify({ posts: [], comments: [], communities: [], users: [], type_: 'Posts' }), {
+				status: 200
+			})
+		);
+		vi.stubGlobal('fetch', fetchMock);
+		const client = new PiefedClient('https://piefed.example');
+		await client.search({ q: 'music', type_: 'Posts', limit: 5 });
+		const [url] = fetchMock.mock.calls[0];
+		expect(url).toContain('/api/alpha/search?');
+		expect(url).toContain('q=music');
+		expect(url).toContain('type_=Posts');
+		expect(url).toContain('limit=5');
+	});
+});

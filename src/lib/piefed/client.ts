@@ -418,7 +418,9 @@ export function mapSite(res: AlphaSiteResponse): GetSiteResponse {
 		})),
 		version: res.version,
 		all_languages: (res.site.all_languages ?? []).map((l) => ({ id: l.id, code: l.code, name: l.name })),
-		discussion_languages: [],
+		// alpha has no site-level discussion_languages — offer all languages,
+		// otherwise the app's language selector renders empty
+		discussion_languages: (res.site.all_languages ?? []).map((l) => l.id),
 		taglines: [],
 		custom_emojis: [],
 		blocked_urls: []
@@ -511,6 +513,8 @@ export class PiefedClient {
 		sort?: string;
 		type_?: string;
 		community_name?: string;
+		saved_only?: boolean;
+		liked_only?: boolean;
 	}): Promise<GetPostsResponse> {
 		const params = new URLSearchParams();
 		if (form.limit) params.set('limit', String(form.limit));
@@ -518,6 +522,8 @@ export class PiefedClient {
 		if (form.sort) params.set('sort', form.sort);
 		if (form.type_) params.set('type_', form.type_);
 		if (form.community_name) params.set('community_name', form.community_name);
+		if (form.saved_only !== undefined) params.set('saved_only', String(form.saved_only));
+		if (form.liked_only !== undefined) params.set('liked_only', String(form.liked_only));
 		const res = await this.request<{ posts: AlphaPostView[]; next_page?: string }>(`/post/list?${params.toString()}`);
 		return {
 			posts: res.posts.map(mapPostView),
@@ -683,6 +689,53 @@ export class PiefedClient {
 		if (form.creator_id) params.set('creator_id', String(form.creator_id));
 		return this.request<AlphaPrivateMessagesResponse>(`/private_message/list?${params.toString()}`);
 	}
+
+	/** Raw alpha create-post response. */
+	async createPost(form: {
+		name: string;
+		community_id: number;
+		url?: string;
+		body?: string;
+		nsfw?: boolean;
+		language_id?: number;
+		alt_text?: string;
+	}): Promise<AlphaPostResponse> {
+		return this.request<AlphaPostResponse>('/post', {
+			method: 'POST',
+			body: JSON.stringify({
+				title: form.name, // lemmy: name -> alpha: title
+				community_id: form.community_id,
+				url: form.url,
+				body: form.body,
+				nsfw: form.nsfw,
+				language_id: form.language_id,
+				alt_text: form.alt_text
+			})
+		});
+	}
+
+	/** Raw alpha search response. */
+	async search(form: {
+		q: string;
+		type_?: string;
+		sort?: string;
+		listing_type?: string;
+		page?: number;
+		limit?: number;
+		community_id?: number;
+		community_name?: string;
+	}): Promise<AlphaSearchResponse> {
+		const params = new URLSearchParams();
+		params.set('q', form.q);
+		if (form.type_) params.set('type_', form.type_);
+		if (form.sort) params.set('sort', form.sort);
+		if (form.listing_type) params.set('listing_type', form.listing_type);
+		if (form.page) params.set('page', String(form.page));
+		if (form.limit) params.set('limit', String(form.limit));
+		if (form.community_id) params.set('community_id', String(form.community_id));
+		if (form.community_name) params.set('community_name', form.community_name);
+		return this.request<AlphaSearchResponse>(`/search?${params.toString()}`);
+	}
 }
 
 /* raw alpha response types used by the LemmyHttp adapter */
@@ -782,4 +835,12 @@ export interface AlphaPrivateMessageView {
 
 export interface AlphaPrivateMessagesResponse {
 	private_messages: AlphaPrivateMessageView[];
+}
+
+export interface AlphaSearchResponse {
+	type_?: string;
+	posts?: AlphaPostView[];
+	comments?: AlphaCommentView[];
+	communities?: AlphaCommunityViewRaw[];
+	users?: AlphaPersonViewRaw[];
 }
