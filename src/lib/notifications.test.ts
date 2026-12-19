@@ -2,9 +2,12 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
 import {
 	addNotification,
+	isMilestoneNotification,
 	markAllNotificationsRead,
 	markInboxNotificationsRead,
 	markNotificationRead,
+	milestoneNotificationMatchesAccount,
+	notificationAccountScope,
 	notificationList,
 	normalizeNotificationUrl,
 	removeNotification,
@@ -119,5 +122,55 @@ describe('notification post links', () => {
 			url: '/piefed.social/c/technology/post/42'
 		});
 		expect(entry?.url).toBe('/piefed.social/post/42');
+	});
+});
+
+describe('account-scoped milestone notifications', () => {
+	beforeEach(() => {
+		notificationList.set([]);
+	});
+
+	it('matches only the current account and does not resurrect unread legacy entries', () => {
+		const scoped = addNotification({
+			title: '10 upvotes!',
+			body: '',
+			url: '/lemmy.world/post/1',
+			kind: 'milestone',
+			scope: notificationAccountScope('lemmy.world', 'alice')
+		})!;
+		expect(isMilestoneNotification(scoped)).toBe(true);
+		expect(milestoneNotificationMatchesAccount(scoped, 'lemmy.world', 'alice')).toBe(true);
+		expect(milestoneNotificationMatchesAccount(scoped, 'lemmy.world', 'alice', false)).toBe(true);
+		expect(milestoneNotificationMatchesAccount({ ...scoped, read: true }, 'lemmy.world', 'alice', false)).toBe(false);
+		expect(milestoneNotificationMatchesAccount(scoped, 'lemmy.world', 'bob')).toBe(false);
+		expect(milestoneNotificationMatchesAccount(scoped, 'piefed.social', 'alice')).toBe(false);
+
+		const legacyUnread = { ...scoped, id: 'legacy-unread', scope: undefined, read: false };
+		expect(milestoneNotificationMatchesAccount(legacyUnread, 'lemmy.world', 'alice')).toBe(false);
+		const legacyRead = { ...legacyUnread, read: true };
+		expect(milestoneNotificationMatchesAccount(legacyRead, 'lemmy.world', 'bob')).toBe(true);
+		expect(milestoneNotificationMatchesAccount(legacyRead, 'lemmy.world', 'bob', false)).toBe(false);
+		expect(milestoneNotificationMatchesAccount(legacyRead, 'piefed.social', 'bob')).toBe(false);
+		expect(isMilestoneNotification({ ...legacyRead, kind: undefined, title: '5 upvotes!' })).toBe(true);
+	});
+
+	it('mark all read leaves another account’s scoped entries untouched', () => {
+		const alice = addNotification({
+			title: '10 upvotes!',
+			body: '',
+			kind: 'milestone',
+			scope: notificationAccountScope('lemmy.world', 'alice')
+		})!;
+		const bob = addNotification({
+			title: '10 upvotes!',
+			body: '',
+			kind: 'milestone',
+			scope: notificationAccountScope('lemmy.world', 'bob')
+		})!;
+
+		markAllNotificationsRead(notificationAccountScope('lemmy.world', 'alice'));
+		const list = get(notificationList);
+		expect(list.find((n) => n.id === alice.id)?.read).toBe(true);
+		expect(list.find((n) => n.id === bob.id)?.read).toBe(false);
 	});
 });

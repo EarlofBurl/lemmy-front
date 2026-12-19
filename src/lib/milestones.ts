@@ -2,7 +2,7 @@
 // when one of them crosses an upvote milestone, send a notification that
 // opens the post — or the comment in its post context — on click
 import type { CommentView, LemmyHttp, PostView } from 'lemmy-js-client';
-import { queueNotificationUrl, sendNotification, addNotification } from './notifications';
+import { queueNotificationUrl, sendNotification, addNotification, notificationAccountScope } from './notifications';
 import { nameAtInstance } from './nav-utils';
 
 // 5, 10, 50, 100 and — for fun — 1000
@@ -11,6 +11,16 @@ export const SCORE_MILESTONES = [5, 10, 50, 100, 1000];
 const STORAGE_KEY = 'score-milestone-notified';
 
 type NotifiedMap = Record<string, number>;
+
+// Milestones are account-specific. A global map both mixes accounts and
+// makes a new login look like a fresh batch of old upvotes.
+export function milestoneStorageKey(instance: string, username: string): string {
+	return `${STORAGE_KEY}:${notificationAccountScope(instance, username)}`;
+}
+
+function milestoneNotificationKey(instance: string, username: string, itemKey: string, milestone: number): string {
+	return `milestone:${milestoneStorageKey(instance, username)}:${itemKey}:${milestone}`;
+}
 
 interface MilestoneItem {
 	key: string;
@@ -32,17 +42,17 @@ export function crossedMilestones(items: MilestoneItem[], notified: NotifiedMap)
 	return out;
 }
 
-function loadNotified(): NotifiedMap | null {
+function loadNotified(instance: string, username: string): NotifiedMap | null {
 	try {
-		const raw = localStorage.getItem(STORAGE_KEY);
+		const raw = localStorage.getItem(milestoneStorageKey(instance, username));
 		return raw ? (JSON.parse(raw) as NotifiedMap) : null;
 	} catch {
 		return null;
 	}
 }
 
-function saveNotified(map: NotifiedMap) {
-	localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+function saveNotified(instance: string, username: string, map: NotifiedMap) {
+	localStorage.setItem(milestoneStorageKey(instance, username), JSON.stringify(map));
 }
 
 function snippet(text: string, max = 80): string {
@@ -58,7 +68,7 @@ export async function checkScoreMilestones(client: LemmyHttp, instance: string, 
 		...res.comments.map((c: CommentView) => ({ key: `comment:${c.comment.id}`, upvotes: c.counts.upvotes }))
 	];
 
-	let notified = loadNotified();
+	let notified = loadNotified(instance, username);
 
 	// first run after enabling: seed the baseline without notifying,
 	// so old highly-voted content doesn't fire a storm of notifications
@@ -70,15 +80,24 @@ export async function checkScoreMilestones(client: LemmyHttp, instance: string, 
 				notified[item.key] = reached[reached.length - 1];
 			}
 		}
-		saveNotified(notified);
+		saveNotified(instance, username, notified);
 		return;
 	}
 
 	const crossed = crossedMilestones(items, notified);
 
+	// Persist before sending anything. If the browser notification fails or
+	// the user reloads/logs in immediately, the milestone is still recorded.
 	for (const c of crossed) {
 		notified[c.key] = c.milestone;
+	}
+	// Keep the notified map even when an item leaves the recent 50-item
+	// window. Pruning it made old/read milestones fire again when the item
+	// reappeared or the user logged in again. The map only contains items
+	// that actually reached a milestone, so this is intentionally durable.
+	saveNotified(instance, username, notified);
 
+	for (const c of crossed) {
 		const isPost = c.key.startsWith('post:');
 		const id = Number(c.key.split(':')[1]);
 		const view = isPost ? res.posts.find((p) => p.post.id === id) : res.comments.find((cv) => cv.comment.id === id);
@@ -92,25 +111,22 @@ export async function checkScoreMilestones(client: LemmyHttp, instance: string, 
 		const what = isPost ? `post “${(view as PostView).post.name}”` : 'comment';
 		const text = isPost ? (view as PostView).post.body ?? '' : (view as CommentView).comment.content;
 
-		queueNotificationUrl(url);
-		addNotification({
+		const added = addNotification({
 			title: `${c.milestone} upvotes!`,
 			body: `Your ${what} reached ${c.milestone} upvotes. ${snippet(text)}`,
 			url,
 			community: nameAtInstance(view.community),
 			image: isPost ? (view as PostView).post.thumbnail_url ?? undefined : undefined,
 			kind: 'milestone',
-			key: c.key
+			scope: notificationAccountScope(instance, username),
+			key: milestoneNotificationKey(instance, username, c.key, c.milestone)
 		});
-		await sendNotification(`${c.milestone} upvotes!`, `Your ${what} reached ${c.milestone} upvotes. ${snippet(text)}`);
-	}
-
-	// prune entries for content that scrolled out of the recent window
-	const keep = new Set(items.map((i) => i.key));
-	for (const key of Object.keys(notified)) {
-		if (!keep.has(key)) {
-			delete notified[key];
+		if (added) {
+			queueNotificationUrl(url);
+			await sendNotification(
+				`${c.milestone} upvotes!`,
+				`Your ${what} reached ${c.milestone} upvotes. ${snippet(text)}`
+			);
 		}
 	}
-	saveNotified(notified);
 }

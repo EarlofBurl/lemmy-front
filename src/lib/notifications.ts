@@ -36,6 +36,9 @@ export interface AppNotification {
 	kind?: 'inbox' | 'milestone';
 	// dedupe key — an entry with the same key is never added twice
 	key?: string;
+	// account scope for milestones (instance + username); older entries have
+	// no scope and are handled as legacy history by the UI
+	scope?: string;
 }
 
 // Older milestone entries used /c/<community>/post/<id>, which only has
@@ -43,6 +46,35 @@ export interface AppNotification {
 // new entries use the canonical /post/<id> route.
 export function normalizeNotificationUrl(url: string): string {
 	return url.replace(/^(\/[^/]+)\/c\/[^/]+\/post\/(\d+)\/?$/, '$1/post/$2');
+}
+
+export function notificationAccountScope(instance: string, username: string | undefined): string {
+	return `${instance.toLowerCase()}:${(username ?? '').toLowerCase()}`;
+}
+
+// Milestone history is account-specific. Legacy entries had no scope: never
+// resurrect an unread one on a new login, but keep read history on the same
+// instance so the existing history feature is not needlessly discarded.
+// `includeRead=false` is used by the bell, which only shows open milestones.
+export function milestoneNotificationMatchesAccount(
+	n: AppNotification,
+	instance: string,
+	username: string | undefined,
+	includeRead = true
+): boolean {
+	if (!includeRead && n.read) {
+		return false;
+	}
+	if (n.scope) {
+		return n.scope === notificationAccountScope(instance, username);
+	}
+	const urlInstance = n.url?.match(/^\/([^/]+)/)?.[1]?.toLowerCase();
+	return n.read && urlInstance === instance.toLowerCase();
+}
+
+export function isMilestoneNotification(n: AppNotification): boolean {
+	// The title check covers entries written before `kind` was introduced.
+	return n.kind === 'milestone' || n.scope !== undefined || /\bupvotes?!/i.test(n.title);
 }
 
 const NOTIFICATION_LIST_KEY = 'notification-list';
@@ -61,6 +93,7 @@ export function addNotification(n: {
 	image?: string;
 	kind?: 'inbox' | 'milestone';
 	key?: string;
+	scope?: string;
 }): AppNotification | undefined {
 	// dedupe by key so re-polls/reloads never create duplicate entries
 	if (n.key && get(notificationList).some((x) => x.key === n.key)) {
@@ -86,8 +119,18 @@ export function removeNotification(id: string): void {
 	notificationList.update((l) => l.filter((x) => x.id !== id));
 }
 
-export function markAllNotificationsRead(): void {
-	notificationList.update((l) => l.map((x) => (x.read ? x : { ...x, read: true })));
+export function markAllNotificationsRead(scope?: string): void {
+	notificationList.update((l) =>
+		l.map((x) => {
+			// Never clear another account's scoped history when marking the
+			// current account's notifications as read. Unscoped legacy/inbox
+			// entries retain their previous behavior.
+			if (x.read || (scope && x.scope && x.scope !== scope)) {
+				return x;
+			}
+			return { ...x, read: true };
+		})
+	);
 }
 
 // inbox entries are stale once the unread inbox count drops (the user read

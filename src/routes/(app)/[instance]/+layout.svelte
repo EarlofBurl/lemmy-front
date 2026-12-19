@@ -180,13 +180,13 @@
 			<NavDropdown showOpenIcon={false}>
 				<span
 					slot="button"
-					class="f-row align-items-center {$unreadNotificationCount > 0 ? 'sx-badge-orange' : ''} p-2"
+					class="f-row align-items-center {visibleUnreadNotificationCount > 0 ? 'sx-badge-orange' : ''} p-2"
 					title="Notifications"
 					aria-label="Notifications"
 				>
 					<Icon icon="bell" />
-					{#if $unreadNotificationCount > 0}
-						{$unreadNotificationCount}
+					{#if visibleUnreadNotificationCount > 0}
+						{visibleUnreadNotificationCount}
 					{/if}
 				</span>
 				<div slot="menu" class="notification-menu">
@@ -194,13 +194,13 @@
 						<strong>Notifications</strong>
 						<button
 							class="button"
-							disabled={$unreadNotificationCount === 0}
-							on:click={() => markAllNotificationsRead()}
+							disabled={visibleUnreadNotificationCount === 0}
+							on:click={() => markAllNotificationsRead(currentNotificationScope)}
 						>
 							Mark all read
 						</button>
 					</div>
-					{#each $notificationList as n (n.id)}
+					{#each visibleNotifications as n (n.id)}
 						<div
 							class="notification-item f-row align-items-start"
 							class:unread={!n.read}
@@ -344,7 +344,9 @@
 		notifyNewUnread,
 		consumePendingNotificationUrls,
 		notificationList,
-		unreadNotificationCount,
+		notificationAccountScope,
+		milestoneNotificationMatchesAccount,
+		isMilestoneNotification,
 		addInboxNotifications,
 		markInboxItemRead,
 		markNotificationRead,
@@ -384,6 +386,14 @@
 	$: jwt = $profile.jwt;
 	// PoC: banner when this instance runs PieFed (read-only adapter)
 	$: isPiefed = getSoftware($profile.instance) === 'piefed';
+	$: currentNotificationScope = notificationAccountScope($profile.instance, $profile.username);
+	// Read milestones remain available under Inbox → Upvotes, but must not
+	// clutter the bell or come back as unread after a fresh login.
+	$: visibleNotifications = $notificationList.filter(
+		(n) =>
+			!isMilestoneNotification(n) || milestoneNotificationMatchesAccount(n, $profile.instance, $profile.username, false)
+	);
+	$: visibleUnreadNotificationCount = visibleNotifications.reduce((count, n) => count + (n.read ? 0 : 1), 0);
 
 	const unreadCount = writable(0),
 		unreadReportCount = writable(0);

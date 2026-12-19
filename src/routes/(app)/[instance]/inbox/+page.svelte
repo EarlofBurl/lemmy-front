@@ -226,6 +226,8 @@
 	import { invalidateAll, goto } from '$app/navigation';
 	import {
 		notificationList,
+		isMilestoneNotification,
+		milestoneNotificationMatchesAccount,
 		markNotificationRead,
 		removeNotification,
 		normalizeNotificationUrl,
@@ -255,7 +257,9 @@
 	// "Upvotes" listing: milestone history from the local notification list
 	// instead of the Lemmy inbox API
 	$: upvotesMode = data.query.listing === 'Upvotes';
-	$: milestoneEntries = $notificationList.filter((n) => n.kind === 'milestone');
+	$: milestoneEntries = $notificationList.filter(
+		(n) => isMilestoneNotification(n) && milestoneNotificationMatchesAccount(n, $profile.instance, $profile.username)
+	);
 
 	function openMilestone(n: AppNotification) {
 		markNotificationRead(n.id);
