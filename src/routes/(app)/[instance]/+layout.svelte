@@ -351,6 +351,7 @@
 		markAllNotificationsRead,
 		markInboxNotificationsRead,
 		removeNotification,
+		normalizeNotificationUrl,
 		updateInboxBaseline,
 		type AppNotification
 	} from '$lib/notifications';
@@ -512,7 +513,7 @@
 	function openNotification(n: AppNotification) {
 		markNotificationRead(n.id);
 		if (n.url) {
-			goto(n.url);
+			goto(normalizeNotificationUrl(n.url));
 		}
 		// opening an inbox notification also marks the reply/mention/PM as
 		// read on the server, so the unread count (and "(n)" tab title) drops

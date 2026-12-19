@@ -86,11 +86,9 @@ export async function checkScoreMilestones(client: LemmyHttp, instance: string, 
 			continue;
 		}
 
-		// post pages live under /c/<community>/post/<id> — a bare /post/<id>
-		// would hit the catch-all route and not open the post
-		const url = isPost
-			? `/${instance}/c/${nameAtInstance((view as PostView).community)}/post/${id}`
-			: `/${instance}/comment/${id}`;
+		// Post pages use the same canonical /post/<id> route as the rest of
+		// the app. The /c/<community>/post/<id> path only hosts edit/delete.
+		const url = isPost ? `/${instance}/post/${id}` : `/${instance}/comment/${id}`;
 		const what = isPost ? `post “${(view as PostView).post.name}”` : 'comment';
 		const text = isPost ? (view as PostView).post.body ?? '' : (view as CommentView).comment.content;
 

@@ -6,6 +6,7 @@ import {
 	markInboxNotificationsRead,
 	markNotificationRead,
 	notificationList,
+	normalizeNotificationUrl,
 	removeNotification,
 	unreadNotificationCount,
 	updateInboxBaseline
@@ -95,5 +96,28 @@ describe('updateInboxBaseline', () => {
 	it('seeds again when the instance changes', () => {
 		expect(updateInboxBaseline('b.example', 2)).toBe('seeded');
 		expect(updateInboxBaseline('b.example', 2)).toBe('same');
+	});
+});
+
+describe('notification post links', () => {
+	it('normalizes legacy community post URLs without touching edit/delete links', () => {
+		expect(normalizeNotificationUrl('/piefed.social/c/technology@piefed.social/post/42')).toBe(
+			'/piefed.social/post/42'
+		);
+		expect(normalizeNotificationUrl('/piefed.social/c/technology/post/42/')).toBe('/piefed.social/post/42');
+		expect(normalizeNotificationUrl('/piefed.social/c/technology/post/42/edit')).toBe(
+			'/piefed.social/c/technology/post/42/edit'
+		);
+		expect(normalizeNotificationUrl('/piefed.social/post/42')).toBe('/piefed.social/post/42');
+	});
+
+	it('normalizes URLs when adding new entries', () => {
+		notificationList.set([]);
+		const entry = addNotification({
+			title: 'milestone',
+			body: '',
+			url: '/piefed.social/c/technology/post/42'
+		});
+		expect(entry?.url).toBe('/piefed.social/post/42');
 	});
 });

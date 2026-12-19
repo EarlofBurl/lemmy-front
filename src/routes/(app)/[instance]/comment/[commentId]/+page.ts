@@ -1,4 +1,4 @@
-import { fail } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import type { PageLoad } from './$types';
 import { profile } from '$lib/profiles/profiles';
 import { get } from 'svelte/store';
@@ -13,10 +13,10 @@ export const load = (async ({ params }) => {
 	try {
 		({ comment_view: commentView } = await client.getComment({ id: commentId }));
 	} catch {
-		throw fail(404);
+		throw error(404, 'Comment not found');
 	}
 	if (!commentView) {
-		throw fail(404);
+		throw error(404, 'Comment not found');
 	}
 
 	const [{ post_view }, childrenRes] = await Promise.all([

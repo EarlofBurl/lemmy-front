@@ -224,7 +224,13 @@
 	import type { CommentSortType } from 'lemmy-js-client';
 	import { createStatefulAction, navigateOnChange, parseDate, toRelativeTime } from '$lib/utils';
 	import { invalidateAll, goto } from '$app/navigation';
-	import { notificationList, markNotificationRead, removeNotification, type AppNotification } from '$lib/notifications';
+	import {
+		notificationList,
+		markNotificationRead,
+		removeNotification,
+		normalizeNotificationUrl,
+		type AppNotification
+	} from '$lib/notifications';
 	import {
 		createContentViewStore,
 		mentionViewToContentView,
@@ -254,7 +260,7 @@
 	function openMilestone(n: AppNotification) {
 		markNotificationRead(n.id);
 		if (n.url) {
-			goto(n.url);
+			goto(normalizeNotificationUrl(n.url));
 		}
 	}
 

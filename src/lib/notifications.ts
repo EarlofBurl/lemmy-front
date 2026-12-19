@@ -38,6 +38,13 @@ export interface AppNotification {
 	key?: string;
 }
 
+// Older milestone entries used /c/<community>/post/<id>, which only has
+// edit/delete child routes. Keep those persisted entries clickable while
+// new entries use the canonical /post/<id> route.
+export function normalizeNotificationUrl(url: string): string {
+	return url.replace(/^(\/[^/]+)\/c\/[^/]+\/post\/(\d+)\/?$/, '$1/post/$2');
+}
+
 const NOTIFICATION_LIST_KEY = 'notification-list';
 const NOTIFICATION_LIST_MAX = 100;
 
@@ -59,7 +66,13 @@ export function addNotification(n: {
 	if (n.key && get(notificationList).some((x) => x.key === n.key)) {
 		return undefined;
 	}
-	const entry: AppNotification = { id: `${Date.now()}-${notifSeq++}`, ts: Date.now(), read: false, ...n };
+	const entry: AppNotification = {
+		id: `${Date.now()}-${notifSeq++}`,
+		ts: Date.now(),
+		read: false,
+		...n,
+		...(n.url ? { url: normalizeNotificationUrl(n.url) } : {})
+	};
 	notificationList.update((l) => [entry, ...l].slice(0, NOTIFICATION_LIST_MAX));
 	return entry;
 }
@@ -163,7 +176,7 @@ export function queueNotificationUrl(url: string): void {
 	try {
 		const raw = localStorage.getItem(PENDING_URLS_KEY);
 		const list: string[] = raw ? JSON.parse(raw) : [];
-		list.push(url);
+		list.push(normalizeNotificationUrl(url));
 		localStorage.setItem(PENDING_URLS_KEY, JSON.stringify(list));
 	} catch {
 		// storage full/blocked — notification still shows, just without deep link
@@ -174,7 +187,7 @@ export function consumePendingNotificationUrls(): string[] {
 	try {
 		const raw = localStorage.getItem(PENDING_URLS_KEY);
 		localStorage.removeItem(PENDING_URLS_KEY);
-		return raw ? (JSON.parse(raw) as string[]) : [];
+		return raw ? (JSON.parse(raw) as string[]).map(normalizeNotificationUrl) : [];
 	} catch {
 		return [];
 	}

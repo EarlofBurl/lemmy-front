@@ -536,14 +536,27 @@ export class PiefedClient {
 		page?: number;
 		post_id?: number;
 		parent_id?: number;
+		sort?: string;
+		type_?: string;
+		max_depth?: number;
+		depth_first?: boolean;
 	}): Promise<GetCommentsResponse> {
 		const params = new URLSearchParams();
 		if (form.limit) params.set('limit', String(form.limit));
 		if (form.page) params.set('page', String(form.page));
 		if (form.post_id) params.set('post_id', String(form.post_id));
 		if (form.parent_id) params.set('parent_id', String(form.parent_id));
+		if (form.sort) params.set('sort', form.sort);
+		if (form.type_) params.set('type_', form.type_);
+		if (form.max_depth !== undefined) params.set('max_depth', String(form.max_depth));
+		if (form.depth_first !== undefined) params.set('depth_first', String(form.depth_first));
 		const res = await this.request<{ comments: AlphaCommentView[] }>(`/comment/list?${params.toString()}`);
 		return { comments: res.comments.map(mapCommentView) };
+	}
+
+	/** Raw alpha single-comment response (adapter maps it to Lemmy shapes). */
+	async getComment(id: number): Promise<AlphaCommentResponse> {
+		return this.request<AlphaCommentResponse>(`/comment?id=${id}`);
 	}
 
 	/** Raw alpha single-post response (adapter maps it to Lemmy shapes). */
@@ -565,6 +578,7 @@ export class PiefedClient {
 		person_id?: number;
 		limit?: number;
 		page?: number;
+		sort?: string;
 		saved_only?: boolean;
 	}): Promise<AlphaPersonDetailsResponse> {
 		const params = new URLSearchParams();
@@ -572,6 +586,7 @@ export class PiefedClient {
 		if (form.username) params.set('username', form.username);
 		if (form.limit) params.set('limit', String(form.limit));
 		if (form.page) params.set('page', String(form.page));
+		if (form.sort) params.set('sort', form.sort);
 		if (form.saved_only !== undefined) params.set('saved_only', String(form.saved_only));
 		params.set('include_content', 'true');
 		return this.request<AlphaPersonDetailsResponse>(`/user?${params.toString()}`);
@@ -647,6 +662,38 @@ export class PiefedClient {
 			method: 'POST',
 			body: JSON.stringify(form)
 		});
+	}
+
+	/** Mark a reply (and, on PieFed, a mention) as read/unread. */
+	async markCommentReplyAsRead(form: { comment_reply_id: number; read: boolean }): Promise<AlphaCommentReplyResponse> {
+		return this.request<AlphaCommentReplyResponse>('/comment/mark_as_read', {
+			method: 'POST',
+			body: JSON.stringify(form)
+		});
+	}
+
+	// PieFed exposes mentions as comment replies and has no separate
+	// /user/mention/mark_as_read endpoint (the alpha route is explicitly
+	// unimplemented), so use the comment-reply endpoint with the same id.
+	async markPersonMentionAsRead(form: {
+		person_mention_id: number;
+		read: boolean;
+	}): Promise<AlphaCommentReplyResponse> {
+		return this.markCommentReplyAsRead({ comment_reply_id: form.person_mention_id, read: form.read });
+	}
+
+	async markPrivateMessageAsRead(form: {
+		private_message_id: number;
+		read: boolean;
+	}): Promise<AlphaPrivateMessageResponse> {
+		return this.request<AlphaPrivateMessageResponse>('/private_message/mark_as_read', {
+			method: 'POST',
+			body: JSON.stringify(form)
+		});
+	}
+
+	async markAllAsRead(): Promise<{ replies: unknown[] }> {
+		return this.request<{ replies: unknown[] }>('/user/mark_all_as_read', { method: 'POST' });
 	}
 
 	async getReplies(form: {
@@ -831,6 +878,14 @@ export interface AlphaMyUserResponse {
 export interface AlphaCommentResponse {
 	comment_view: AlphaCommentView;
 	recipient_ids?: number[];
+}
+
+export interface AlphaCommentReplyResponse {
+	comment_reply_view: AlphaCommentReplyView;
+}
+
+export interface AlphaPrivateMessageResponse {
+	private_message_view: AlphaPrivateMessageView;
 }
 
 export interface AlphaCommentReplyView {

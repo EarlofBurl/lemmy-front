@@ -271,11 +271,19 @@ export function createPiefedLemmyHttp(baseUrl: string, getJwt?: () => string | u
 				cross_posts: (res.cross_posts ?? []).map(mapPostView)
 			};
 		},
+		getComment: async (form: { id?: number }) => {
+			const res = await client.getComment(form.id ?? 0);
+			return { comment_view: mapCommentView(res.comment_view) };
+		},
 		getComments: async (form: {
 			limit?: number;
 			page?: number;
 			post_id?: number;
 			parent_id?: number;
+			sort?: string;
+			type_?: string;
+			max_depth?: number;
+			depth_first?: boolean;
 		}): Promise<GetCommentsResponse> => client.getComments(form),
 		getCommunity: async (form: { id?: number; name?: string }): Promise<GetCommunityResponse> => {
 			const res = await client.getCommunity(form);
@@ -290,6 +298,7 @@ export function createPiefedLemmyHttp(baseUrl: string, getJwt?: () => string | u
 			person_id?: number;
 			limit?: number;
 			page?: number;
+			sort?: string;
 			saved_only?: boolean;
 		}): Promise<GetPersonDetailsResponse> => {
 			const res = await client.getPersonDetails(form);
@@ -323,6 +332,22 @@ export function createPiefedLemmyHttp(baseUrl: string, getJwt?: () => string | u
 			return { comment_view: mapCommentView(res.comment_view), recipient_ids: res.recipient_ids ?? [] };
 		},
 		markPostAsRead: async (form: { post_ids: number[]; read: boolean }) => client.markPostAsRead(form),
+		markCommentReplyAsRead: async (form: { comment_reply_id: number; read: boolean }) => {
+			const res = await client.markCommentReplyAsRead(form);
+			return { comment_reply_view: mapCommentReplyView(res.comment_reply_view) };
+		},
+		markPersonMentionAsRead: async (form: { person_mention_id: number; read: boolean }) => {
+			const res = await client.markPersonMentionAsRead(form);
+			return { person_mention_view: mapPersonMentionView(res.comment_reply_view) };
+		},
+		markPrivateMessageAsRead: async (form: { private_message_id: number; read: boolean }) => {
+			const res = await client.markPrivateMessageAsRead(form);
+			return { private_message_view: mapPrivateMessageView(res.private_message_view) };
+		},
+		markAllAsRead: async () => {
+			await client.markAllAsRead();
+			return { replies: [] };
+		},
 		getReplies: async (form: { sort?: string; page?: number; limit?: number; unread_only?: boolean }) => {
 			const res = await client.getReplies(form);
 			return { replies: (res.replies ?? []).map(mapCommentReplyView) };

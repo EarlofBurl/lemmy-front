@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { detectSoftware, mapPerson, mapPost, mapPostView, PiefedClient } from './client';
+import { createPiefedLemmyHttp } from './lemmy-adapter';
 
 const alphaPerson = {
 	id: 42,
@@ -71,6 +72,70 @@ const alphaPostView = {
 	saved: false,
 	subscribed: 'NotSubscribed',
 	unread_comments: 1
+};
+
+const alphaCommentView = {
+	comment: {
+		id: 200,
+		user_id: 42,
+		post_id: 100,
+		body: 'A comment',
+		removed: false,
+		deleted: false,
+		published: '2026-01-03T00:00:00Z',
+		ap_id: 'https://piefed.social/comment/200',
+		local: true,
+		path: '0.200',
+		distinguished: false,
+		language_id: 0
+	},
+	creator: alphaPerson,
+	post: alphaPost,
+	community: alphaCommunity,
+	counts: {
+		comment_id: 200,
+		score: 1,
+		upvotes: 1,
+		downvotes: 0,
+		published: '2026-01-03T00:00:00Z',
+		child_count: 0
+	},
+	banned_from_community: false,
+	creator_banned_from_community: false,
+	creator_is_moderator: false,
+	creator_is_admin: false,
+	creator_blocked: false,
+	saved: false,
+	subscribed: 'NotSubscribed',
+	my_vote: 0
+};
+
+const alphaReplyView = {
+	...alphaCommentView,
+	comment_reply: {
+		id: 200,
+		comment_id: 200,
+		recipient_id: 42,
+		read: false,
+		published: '2026-01-03T00:00:00Z'
+	},
+	recipient: alphaPerson
+};
+
+const alphaPrivateMessageView = {
+	private_message: {
+		id: 300,
+		creator_id: 42,
+		recipient_id: 42,
+		content: 'A private message',
+		deleted: false,
+		read: false,
+		published: '2026-01-03T00:00:00Z',
+		ap_id: 'https://piefed.social/private_message/300',
+		local: true
+	},
+	creator: alphaPerson,
+	recipient: alphaPerson
 };
 
 describe('piefed mappers', () => {
@@ -281,5 +346,93 @@ describe('PiefedClient saved/search/createPost', () => {
 		expect(url).toContain('q=music');
 		expect(url).toContain('type_=Posts');
 		expect(url).toContain('limit=5');
+	});
+});
+
+describe('PiefedClient comment and inbox reads', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('fetches a single comment and forwards thread filters', async () => {
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(new Response(JSON.stringify({ comment_view: alphaCommentView }), { status: 200 }))
+			.mockResolvedValueOnce(new Response(JSON.stringify({ comments: [alphaCommentView] }), { status: 200 }));
+		vi.stubGlobal('fetch', fetchMock);
+		const client = new PiefedClient('https://piefed.example');
+
+		await client.getComment(200);
+		await client.getComments({
+			post_id: 100,
+			parent_id: 200,
+			sort: 'Hot',
+			type_: 'All',
+			max_depth: 8,
+			depth_first: true
+		});
+
+		expect(fetchMock.mock.calls[0][0]).toBe('https://piefed.example/api/alpha/comment?id=200');
+		const threadUrl = fetchMock.mock.calls[1][0];
+		expect(threadUrl).toContain('/api/alpha/comment/list?');
+		expect(threadUrl).toContain('post_id=100');
+		expect(threadUrl).toContain('parent_id=200');
+		expect(threadUrl).toContain('sort=Hot');
+		expect(threadUrl).toContain('type_=All');
+		expect(threadUrl).toContain('max_depth=8');
+		expect(threadUrl).toContain('depth_first=true');
+	});
+
+	it('uses the alpha read endpoints, including mentions as comment replies', async () => {
+		const fetchMock = vi
+			.fn()
+			.mockImplementation(() => Promise.resolve(new Response(JSON.stringify({}), { status: 200 })));
+		vi.stubGlobal('fetch', fetchMock);
+		const client = new PiefedClient('https://piefed.example');
+
+		await client.markPersonMentionAsRead({ person_mention_id: 200, read: true });
+		await client.markPrivateMessageAsRead({ private_message_id: 300, read: false });
+		await client.markAllAsRead();
+
+		expect(fetchMock.mock.calls[0][0]).toBe('https://piefed.example/api/alpha/comment/mark_as_read');
+		expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ comment_reply_id: 200, read: true });
+		expect(fetchMock.mock.calls[1][0]).toBe('https://piefed.example/api/alpha/private_message/mark_as_read');
+		expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ private_message_id: 300, read: false });
+		expect(fetchMock.mock.calls[2][0]).toBe('https://piefed.example/api/alpha/user/mark_all_as_read');
+		expect(fetchMock.mock.calls[2][1].method).toBe('POST');
+	});
+});
+
+describe('Piefed adapter comment and inbox reads', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('maps single comments and read responses to Lemmy shapes', async () => {
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(new Response(JSON.stringify({ comment_view: alphaCommentView }), { status: 200 }))
+			.mockResolvedValueOnce(new Response(JSON.stringify({ comment_reply_view: alphaReplyView }), { status: 200 }))
+			.mockResolvedValueOnce(new Response(JSON.stringify({ comment_reply_view: alphaReplyView }), { status: 200 }))
+			.mockResolvedValueOnce(
+				new Response(JSON.stringify({ private_message_view: alphaPrivateMessageView }), { status: 200 })
+			)
+			.mockResolvedValueOnce(new Response(JSON.stringify({ replies: [] }), { status: 200 }));
+		vi.stubGlobal('fetch', fetchMock);
+		const client = createPiefedLemmyHttp('https://piefed.example');
+
+		const comment = await client.getComment({ id: 200 });
+		expect(comment.comment_view.comment.content).toBe('A comment');
+
+		const reply = await client.markCommentReplyAsRead({ comment_reply_id: 200, read: true });
+		expect(reply.comment_reply_view.comment_reply.id).toBe(200);
+
+		const mention = await client.markPersonMentionAsRead({ person_mention_id: 200, read: true });
+		expect(mention.person_mention_view.person_mention.id).toBe(200);
+
+		const pm = await client.markPrivateMessageAsRead({ private_message_id: 300, read: true });
+		expect(pm.private_message_view.private_message.content).toBe('A private message');
+
+		await expect(client.markAllAsRead()).resolves.toEqual({ replies: [] });
 	});
 });
