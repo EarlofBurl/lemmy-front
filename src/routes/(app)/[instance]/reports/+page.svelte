@@ -1,20 +1,109 @@
-<form method="GET" use:navigateOnChange>
-	<section>
-		<Stack gap={4} align="center" cl="py-4" dir="r" justify="between">
-			<Stack gap={4} align="center" cl="f-wrap" dir="r">
-				<Select bind:value={selectedState} name="state" label="Listing">
-					{#each ReportFeedStateOptions as opt}
-						<option value={opt.value}>{opt.label}</option>
-					{/each}
-				</Select>
-				<Select bind:value={selectedType} name="type" label="Type">
-					{#each ReportFeedTypeOptions as opt}
-						<option value={opt.value}>{opt.label}</option>
-					{/each}
-				</Select>
-			</Stack>
+<style>
+	.reports-filter-form {
+		display: contents;
+	}
+	.reports-toolbar {
+		box-sizing: border-box;
+		width: 100%;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+		align-items: center;
+		gap: 1rem;
+	}
+	.reports-listing,
+	.reports-types {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+		min-width: 0;
+	}
+	.reports-listing {
+		grid-column: 1;
+		grid-row: 1;
+		justify-self: start;
+		justify-content: flex-start;
+	}
+	.reports-types {
+		grid-column: 2;
+		grid-row: 1;
+		justify-self: center;
+		justify-content: center;
+	}
+	.reports-refresh {
+		grid-column: 3;
+		grid-row: 1;
+		justify-self: end;
+		min-width: 0;
+	}
+	.reports-refresh :global(.button) {
+		margin: 0;
+		white-space: nowrap;
+	}
+	@media (max-width: 700px) {
+		.reports-toolbar {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.reports-listing {
+			grid-column: 1;
+			grid-row: 1;
+		}
+		.reports-refresh {
+			grid-column: 2;
+			grid-row: 1;
+		}
+		.reports-types {
+			grid-column: 1 / -1;
+			grid-row: 2;
+			justify-self: center;
+		}
+	}
+	@media (max-width: 400px) {
+		.reports-listing {
+			grid-column: 1 / -1;
+			grid-row: 1;
+		}
+		.reports-refresh {
+			grid-column: 1 / -1;
+			grid-row: 2;
+			justify-self: end;
+		}
+		.reports-types {
+			grid-column: 1 / -1;
+			grid-row: 3;
+		}
+	}
+</style>
+
+<form method="GET" use:navigateOnChange bind:this={formEl} class="reports-filter-form">
+	<section class="reports-toolbar py-4">
+		<input type="hidden" name="state" value={selectedState} />
+		<input type="hidden" name="type" value={selectedType} />
+		<div class="reports-listing" role="group" aria-label="Listing">
+			{#each ReportFeedStateOptions as opt}
+				<FilterButton
+					data-report-state={opt.value}
+					selected={selectedState === opt.value}
+					on:click={() => selectState(opt.value)}
+				>
+					{opt.label}
+				</FilterButton>
+			{/each}
+		</div>
+		<div class="reports-types" role="group" aria-label="Type">
+			{#each ReportFeedTypeOptions as opt}
+				<FilterButton
+					data-report-type={opt.value}
+					selected={selectedType === opt.value}
+					on:click={() => selectType(opt.value)}
+				>
+					{opt.label}
+				</FilterButton>
+			{/each}
+		</div>
+		<div class="reports-refresh">
 			<BusyButton on:click={$refreshState.submit} busy={$refreshState.busy} cl="tertiary">Refresh</BusyButton>
-		</Stack>
+		</div>
 	</section>
 </form>
 
@@ -51,7 +140,9 @@
 </Stack>
 
 <script lang="ts">
-	import { Stack, Select } from 'sheodox-ui';
+	import { Stack } from 'sheodox-ui';
+	import { tick } from 'svelte';
+	import FilterButton from '$lib/FilterButton.svelte';
 	import { ReportFeedStateOptions, ReportFeedTypeOptions } from '$lib/feed-filters.js';
 	import { getAppContext } from '$lib/app-context.js';
 	import {
@@ -75,6 +166,7 @@
 
 	let selectedState = data.query.state;
 	let selectedType = data.query.type;
+	let formEl: HTMLFormElement;
 
 	const { checkUnreadReports } = getAppContext();
 	$: client = $profile.client;
@@ -105,6 +197,24 @@
 	}
 
 	type RepordsData = Awaited<ReturnType<typeof fetchReportsPage>>;
+
+	async function selectState(state: string) {
+		if (state === selectedState) {
+			return;
+		}
+		selectedState = state;
+		await tick();
+		formEl.dispatchEvent(new Event('change', { bubbles: true }));
+	}
+
+	async function selectType(type: string) {
+		if (type === selectedType) {
+			return;
+		}
+		selectedType = type;
+		await tick();
+		formEl.dispatchEvent(new Event('change', { bubbles: true }));
+	}
 
 	function initFeed(data: PageData) {
 		const newLoader = feedLoader<RepordsData>(

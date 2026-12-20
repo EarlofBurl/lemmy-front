@@ -21,10 +21,19 @@
 	.inbox-filter-form {
 		display: contents;
 	}
-	.inbox-listing {
+	.inbox-filters {
 		grid-column: 1;
 		grid-row: 1;
 		justify-self: start;
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		flex-wrap: wrap;
+		gap: 1rem;
+		min-width: 0;
+	}
+	.inbox-listing,
+	.inbox-sort {
 		min-width: 0;
 	}
 	.inbox-actions {
@@ -42,22 +51,15 @@
 		margin: 0;
 		white-space: nowrap;
 	}
-	.inbox-sort-actions {
+	.inbox-mark-read {
 		grid-column: 3;
 		grid-row: 1;
 		justify-self: end;
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 0.25rem;
 		min-width: 0;
 	}
-	.inbox-sort-actions :global(.button) {
+	.inbox-mark-read :global(.button) {
 		margin: 0;
 		white-space: nowrap;
-	}
-	.inbox-sort {
-		min-width: 0;
 	}
 	.inbox-content {
 		min-width: 0;
@@ -66,11 +68,11 @@
 		.inbox-toolbar {
 			grid-template-columns: minmax(0, 1fr) auto;
 		}
-		.inbox-listing {
+		.inbox-filters {
 			grid-column: 1;
 			grid-row: 1;
 		}
-		.inbox-sort-actions {
+		.inbox-mark-read {
 			grid-column: 2;
 			grid-row: 1;
 		}
@@ -81,15 +83,14 @@
 		}
 	}
 	@media (max-width: 400px) {
-		.inbox-listing {
+		.inbox-filters {
 			grid-column: 1 / -1;
 			grid-row: 1;
 		}
-		.inbox-sort-actions {
+		.inbox-mark-read {
 			grid-column: 1 / -1;
 			grid-row: 2;
-			max-width: none;
-			flex-wrap: nowrap;
+			justify-self: end;
 		}
 		.inbox-actions {
 			grid-column: 1 / -1;
@@ -112,12 +113,23 @@
 	<Stack dir="column" gap={1}>
 		<div class="inbox-toolbar p-4">
 			<form method="GET" use:navigateOnChange bind:this={formEl} class="inbox-filter-form">
-				<div class="inbox-listing">
-					<Select name="listing" value={listing} label="Listing">
-						{#each availableInboxListings as opt}
-							<option value={opt.value}>{opt.label}</option>
-						{/each}
-					</Select>
+				<div class="inbox-filters">
+					<div class="inbox-listing">
+						<Select name="listing" value={listing} label="Listing">
+							{#each availableInboxListings as opt}
+								<option value={opt.value}>{opt.label}</option>
+							{/each}
+						</Select>
+					</div>
+					{#if !upvotesMode}
+						<div class="inbox-sort">
+							<Select label="Sort" name="sort" required value={data.query.sort}>
+								{#each InboxSortOptions as opt}
+									<option value={opt.value}>{opt.label}</option>
+								{/each}
+							</Select>
+						</div>
+					{/if}
 				</div>
 				{#if !upvotesMode}
 					<input type="hidden" name="type" value={queryType} />
@@ -132,7 +144,7 @@
 							</FilterButton>
 						{/each}
 					</div>
-					<div class="inbox-sort-actions">
+					<div class="inbox-mark-read">
 						<BusyButton
 							type="button"
 							cl="button secondary mark-all-read"
@@ -140,13 +152,6 @@
 							on:click={$markAllReadState.submit}
 							disabled={$unreadCount === 0 && unreadMilestoneCount === 0}>Mark All As Read</BusyButton
 						>
-						<div class="inbox-sort">
-							<Select label="Sort" name="sort" required value={data.query.sort}>
-								{#each InboxSortOptions as opt}
-									<option value={opt.value}>{opt.label}</option>
-								{/each}
-							</Select>
-						</div>
 					</div>
 				{/if}
 			</form>
