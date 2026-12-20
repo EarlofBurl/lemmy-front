@@ -31,12 +31,16 @@
 	<!-- no PostVideo here: the preview layout above (card/list) already
 	     renders the video, rendering it again would show it twice -->
 	{#if probablyImage && postView.post.url}
-		<!-- not passing nsfw, it's handled by not showing the post contents
-		by default when necessary, or the user has to click twice to see.
-		also don't lazy load, as if it's expanded in the feed it has repercussions
-		in the feed height, so images can't be lazy -->
+		<!-- Content visibility follows the basis Settings mode; Image applies
+		the temporary blur override to the media itself. Don't lazy load expanded
+		feed images, as that has repercussions in the feed height. -->
 		<div class="post-image-wrap">
-			<Image src={postView.post.url} lazy={false} lightbox />
+			<Image
+				src={postView.post.url}
+				lazy={false}
+				lightbox
+				nsfw={$nsfwQuickBlur && (postView.post.nsfw || postView.community.nsfw)}
+			/>
 		</div>
 	{/if}
 </div>
@@ -47,8 +51,11 @@
 	import Image from '$lib/Image.svelte';
 	import PostEmbed from './PostEmbed.svelte';
 	import { hasImageExtension, makePostAssertions } from './post-utils';
+	import { getSettingsContext } from '$lib/settings-context';
 
 	export let postView: PostView;
+
+	const { nsfwQuickBlur } = getSettingsContext();
 
 	$: postAssertions = makePostAssertions(postView);
 	$: probablyImage = hasImageExtension(postView.post.url || '');

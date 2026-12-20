@@ -492,6 +492,7 @@
 		showRelativeDates = localStorageBackedStore('show-relative-dates', AlexandriteSettingsDefaults.showRelativeDates),
 		feedLayout = localStorageBackedStore('feed-layout', AlexandriteSettingsDefaults.feedLayout),
 		nsfwImageHandling = localStorageBackedStore('nsfw-handling', AlexandriteSettingsDefaults.nsfwImageHandling),
+		nsfwQuickBlur = localStorageBackedStore('nsfw-quick-blur', AlexandriteSettingsDefaults.nsfwQuickBlur),
 		loadImagesAsWebp = localStorageBackedStore('load-images-as-webp', AlexandriteSettingsDefaults.loadImagesAsWebp),
 		postPreviewLayout = localStorageBackedStore('post-preview-layout', AlexandriteSettingsDefaults.postPreviewLayout),
 		postListLayoutContentPreview = localStorageBackedStore(
@@ -534,6 +535,11 @@
 			AlexandriteSettingsDefaults.upvoteMilestoneNotifications
 		),
 		navigationHotkeys = createHotkeyMapStore();
+
+	// The basis setting already blurs; do not leave a stale temporary override behind.
+	$: if ($nsfwImageHandling === 'BLUR' && $nsfwQuickBlur) {
+		$nsfwQuickBlur = false;
+	}
 
 	$: syncUpvoteMilestoneOptIn($upvoteMilestoneNotifications);
 	let milestonesInitialized = false;
@@ -692,6 +698,7 @@
 		downvoteHue,
 		themeSaturation,
 		nsfwImageHandling,
+		nsfwQuickBlur,
 		sidebarVisible,
 		showRelativeDates,
 		pureTheme,

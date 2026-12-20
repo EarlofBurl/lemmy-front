@@ -47,10 +47,10 @@
 	>
 		<Icon icon="bug" />
 	</div>
-{:else if nsfw && $nsfwImageHandling === 'HIDE' && !showAnyway}
+{:else if nsfw && effectiveHandling === 'HIDE' && !showAnyway}
 	<button class="img show-nsfw" on:click|stopPropagation={() => (showAnyway = true)}>Show NSFW</button>
 {:else if valid}
-	<picture class="image-mode-{mode} {full ? 'image-full' : ''}" class:blur={nsfw && $nsfwImageHandling === 'BLUR'}>
+	<picture class="image-mode-{mode} {full ? 'image-full' : ''}" class:blur={nsfw && effectiveHandling === 'BLUR'}>
 		{#if isLemmyHosted}
 			{#if $loadImagesAsWebp}
 				<source srcset="{src}?format=webp{size}" type="image/webp" />
@@ -84,7 +84,7 @@
 
 <script lang="ts">
 	import { Icon } from 'sheodox-ui';
-	import { getSettingsContext } from './settings-context';
+	import { getSettingsContext, resolveNsfwImageHandling } from './settings-context';
 	import Lightbox from './Lightbox.svelte';
 	export let src: string;
 	export let mode: 'thumbnail' | 'full' = 'full';
@@ -98,7 +98,8 @@
 	export let thumbnailResolution = 256;
 	// if the image is loading for the first time, this is a placeholder size we could use
 	export let loadingHeight: string | undefined = undefined;
-	const { nsfwImageHandling, loadImagesAsWebp } = getSettingsContext();
+	const { nsfwImageHandling, nsfwQuickBlur, loadImagesAsWebp } = getSettingsContext();
+	$: effectiveHandling = resolveNsfwImageHandling($nsfwImageHandling, $nsfwQuickBlur);
 
 	$: imageStyle = [
 		aspect ? `display: block; aspect-ratio: ${aspect};` : '',

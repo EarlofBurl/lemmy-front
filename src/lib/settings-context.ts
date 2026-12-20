@@ -19,8 +19,12 @@ export const NSFWHandlingOptions: { value: NSFWImageHandling; label: string; des
 	{ value: 'SHOW', label: 'Show', description: 'Always show NSFW images' }
 ];
 
-export function nextNsfwBlurSetting(current: NSFWImageHandling): NSFWImageHandling {
-	return current === 'BLUR' ? 'HIDE' : 'BLUR';
+export function resolveNsfwImageHandling(basis: NSFWImageHandling, quickBlur: boolean): NSFWImageHandling {
+	return quickBlur && basis !== 'BLUR' ? 'BLUR' : basis;
+}
+
+export function nextNsfwQuickBlur(current: boolean, basis: NSFWImageHandling): boolean {
+	return basis === 'BLUR' ? false : !current;
 }
 
 export type FeedLayout = 'AUTO' | 'OVERLAY' | 'COLUMNS' | 'REDIRECT';
@@ -93,6 +97,8 @@ export interface AlexandriteSettings {
 	pureTheme: boolean;
 	//other options
 	nsfwImageHandling: NSFWImageHandling;
+	// temporary toolbar image override; never changes the basis above or post-content visibility
+	nsfwQuickBlur: boolean;
 	sidebarVisible: boolean;
 	showRelativeDates: boolean;
 	navSidebarDocked: boolean;
@@ -136,6 +142,7 @@ export const AlexandriteSettingsDefaults: AlexandriteSettings = {
 	downvoteHue: 212,
 	themeSaturation: 1,
 	nsfwImageHandling: 'HIDE',
+	nsfwQuickBlur: false,
 	sidebarVisible: !probablyMobile,
 	showRelativeDates: true,
 	pureTheme: false,

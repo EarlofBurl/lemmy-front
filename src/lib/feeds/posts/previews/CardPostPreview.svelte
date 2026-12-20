@@ -66,7 +66,13 @@
 	<Stack dir="c" gap={2} cl="card post-preview-card">
 		{#if $postCardLayoutFrostedGlassBackground && postAssertions.imageSrc && !postView.post.nsfw}
 			<div class="background-glass" inert>
-				<Image mode="thumbnail" src={postAssertions.imageSrc} thumbnailResolution={32} lazy={false} />
+				<Image
+					mode="thumbnail"
+					src={postAssertions.imageSrc}
+					thumbnailResolution={32}
+					lazy={false}
+					nsfw={$nsfwQuickBlur && postView.community.nsfw}
+				/>
 			</div>
 		{/if}
 		<Stack dir="c" gap={2} cl="post-card-content">
@@ -187,7 +193,8 @@
 	export let supportsOverlay = true;
 	export let mode: 'show' | 'list' = 'list';
 
-	const { postCardLayoutLeftAlignedButtons, postCardLayoutFrostedGlassBackground } = getSettingsContext();
+	const { postCardLayoutLeftAlignedButtons, postCardLayoutFrostedGlassBackground, nsfwQuickBlur } =
+		getSettingsContext();
 
 	$: postAssertions = makePostAssertions(postView);
 </script>

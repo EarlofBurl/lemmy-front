@@ -67,6 +67,10 @@
 		<ThemeSettings />
 	</div>
 	<DescriptiveToggles legend="NSFW Thumbnails" options={NSFWHandlingOptions} bind:group={$nsfwImageHandling} />
+	<p class="filter-hint">
+		The toolbar NSFW blur button is a temporary display override. It does not change this setting or the post-content
+		visibility rules above.
+	</p>
 	<FeedPostLayoutSettings />
 	<FeedLayoutSettings />
 	<CommentDefaultSortSettings />

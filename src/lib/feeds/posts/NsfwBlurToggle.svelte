@@ -18,7 +18,13 @@
 <Tooltip>
 	<span slot="tooltip">{tooltip}</span>
 	<span class="nsfw-blur-toggle">
-		<FilterButton selected={blurEnabled} on:click={toggleBlur} aria-label="NSFW blur">
+		<FilterButton
+			selected={blurEnabled}
+			disabled={settingBlur}
+			on:click={toggleBlur}
+			aria-label="NSFW blur"
+			aria-description={tooltip}
+		>
 			<Icon icon="eye-slash" />
 			<span class="nsfw-blur-label">NSFW blur</span>
 		</FilterButton>
@@ -28,18 +34,25 @@
 <script lang="ts">
 	import { Icon, Tooltip } from 'sheodox-ui';
 	import FilterButton from '$lib/FilterButton.svelte';
-	import { getSettingsContext, nextNsfwBlurSetting } from '$lib/settings-context';
+	import { getSettingsContext, nextNsfwQuickBlur, NSFWHandlingOptions } from '$lib/settings-context';
 
-	const { nsfwImageHandling } = getSettingsContext();
+	const { nsfwImageHandling, nsfwQuickBlur } = getSettingsContext();
 
-	$: blurEnabled = $nsfwImageHandling === 'BLUR';
-	$: tooltip = blurEnabled
-		? 'NSFW images are blurred until hovered. Click to hide them behind a Show NSFW button.'
-		: $nsfwImageHandling === 'SHOW'
-		? 'NSFW images and post contents are currently shown. Click to blur images until hovered and hide post contents by default.'
-		: 'NSFW images are hidden. Click to blur them until hovered instead.';
+	$: settingBlur = $nsfwImageHandling === 'BLUR';
+	$: blurEnabled = $nsfwQuickBlur || settingBlur;
+	$: basisLabel =
+		NSFWHandlingOptions.find((option) => option.value === $nsfwImageHandling)?.label ?? $nsfwImageHandling;
+	$: tooltip = settingBlur
+		? 'Blur is already enabled in Settings. Change the Settings mode to use the temporary override.'
+		: $nsfwQuickBlur
+		? `Quick blur is on. Your Settings mode (${basisLabel}) is unchanged; click to restore it. ${
+				$nsfwImageHandling === 'SHOW'
+					? 'Post text remains visible.'
+					: 'Post-content visibility still follows that mode.'
+		  }`
+		: `Quick blur is off. Current Settings mode: ${basisLabel}. Click to blur NSFW images temporarily without changing this setting.`;
 
 	function toggleBlur() {
-		$nsfwImageHandling = nextNsfwBlurSetting($nsfwImageHandling);
+		$nsfwQuickBlur = nextNsfwQuickBlur($nsfwQuickBlur, $nsfwImageHandling);
 	}
 </script>

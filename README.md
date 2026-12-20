@@ -50,7 +50,7 @@ This fork was developed with AI assistance — the usage is declared per process
 ### Feeds
 
 - **Stable virtualized feeds**: inbox entries keep their measured height and scroll anchor when notifications arrive, entries are read or dismissed, or the order changes. Filter changes reset cleanly, and pagination does not duplicate or drop rows.
-- **NSFW quick blur**: a toolbar toggle left of the layout selector activates the existing NSFW blur mode; clicking it again hides media behind a Show NSFW button. Hide, Blur, and Show also remain available in Settings.
+- **NSFW quick blur**: a toolbar toggle left of the layout selector temporarily blurs NSFW images without changing the saved Hide/Blur/Show setting. Switching it off restores the previous presentation; with Show as the basis, NSFW post text remains visible.
 - **Keyword filter**: hide posts matching keywords or regular expressions from your feeds (settings → feed filter), e.g. to mute topics you're not interested in.
 - **Block instance from the post menu**: a shortcut upstream is missing — block a post's home instance right from the feed. Blocks are stored by the Lemmy server for your account, so its posts and comments disappear everywhere, including in other clients like mobile apps. Already-loaded feed contents vanish instantly; Settings → Blocks manages the list (user and community blocks live there too).
 - **Copy link** button on posts (copies the post URL to the clipboard).

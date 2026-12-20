@@ -27,7 +27,7 @@
 	class:avatar-fallback={!hasImage}
 >
 	{#if hasImage && src}
-		<Image {src} mode="thumbnail" thumbnailResolution={resolution} />
+		<Image {src} mode="thumbnail" thumbnailResolution={resolution} {nsfw} />
 	{:else}
 		<Icon {icon} />
 	{/if}
@@ -43,6 +43,7 @@
 	export let cl = '';
 	export let size: string;
 	export let resolution = 64;
+	export let nsfw = false;
 
 	$: hasImage = src && $profile.settings.show_avatars;
 </script>

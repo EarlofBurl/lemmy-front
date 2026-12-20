@@ -17,7 +17,7 @@
 </style>
 
 <div class="card-image" class:nsfw={isNsfw}>
-	{#if (postView.post.nsfw || postView.community.nsfw) && $nsfwImageHandling === 'HIDE' && !showAnyway}
+	{#if (postView.post.nsfw || postView.community.nsfw) && effectiveHandling === 'HIDE' && !showAnyway}
 		<div class="card-image-placeholder">
 			<button class="tertiary" on:click|stopPropagation={() => (showAnyway = true)}> Show NSFW </button>
 		</div>
@@ -30,7 +30,7 @@
 			resizable={false}
 			lazy={false}
 			loadingHeight="20rem"
-			nsfw={$nsfwImageHandling === 'BLUR' && isNsfw}
+			nsfw={effectiveHandling === 'BLUR' && isNsfw}
 			lightbox
 		/>
 	{/if}
@@ -39,12 +39,13 @@
 <script lang="ts">
 	import type { PostView } from 'lemmy-js-client';
 	import Image from '$lib/Image.svelte';
-	import { getSettingsContext } from '$lib/settings-context';
+	import { getSettingsContext, resolveNsfwImageHandling } from '$lib/settings-context';
 	import { makePostAssertions } from '../post-utils';
 
 	export let postView: PostView;
 
-	const { nsfwImageHandling } = getSettingsContext();
+	const { nsfwImageHandling, nsfwQuickBlur } = getSettingsContext();
+	$: effectiveHandling = resolveNsfwImageHandling($nsfwImageHandling, $nsfwQuickBlur);
 
 	let showAnyway = false;
 	$: postAssertions = makePostAssertions(postView);

@@ -43,7 +43,7 @@
 					<Stack gap={2} dir="r" align="center">
 						{#if community.icon && showIcon}
 							<div class="community-avatar large">
-								<Image src={community.icon} mode="thumbnail" />
+								<Image src={community.icon} mode="thumbnail" nsfw={community.nsfw} />
 							</div>
 						{/if}
 						<h1 class="sx-font-size-4 m-0">
@@ -64,7 +64,7 @@
 			<span class="f-row gap-1 align-items-center">
 				{#if community.icon && showIcon}
 					<div class="community-avatar small">
-						<Image src={community.icon} mode="thumbnail" thumbnailResolution={16} />
+						<Image src={community.icon} mode="thumbnail" thumbnailResolution={16} nsfw={community.nsfw} />
 					</div>
 				{:else}
 					<!-- show a fallback avatar so stuff like CommunitySelector looks right -->
@@ -81,7 +81,7 @@
 	{:else}
 		<Stack gap={2} dir="r" align="center" cl="icon-link">
 			{#if $profile.settings.show_avatars && showIcon}
-				<Avatar src={community.icon} size="2rem" icon="users" />
+				<Avatar src={community.icon} size="2rem" icon="users" nsfw={community.nsfw} />
 			{:else}
 				<!-- show a fallback avatar so stuff like CommunitySelector looks right -->
 				<Avatar src={''} size="2rem" icon="users" />
@@ -125,13 +125,12 @@
 		select: Community;
 	}>();
 
-	const { nsfwImageHandling } = getSettingsContext();
+	const { nsfwImageHandling, nsfwQuickBlur } = getSettingsContext();
 
 	$: communityName = nameAtInstance(community);
 
-	// hide community avatars if the community is nsfw and the user doesn't want to explicitly see nsfw content,
-	// as the community avatar often will also be nsfw
-	$: nsfwShowable = !community.nsfw || $nsfwImageHandling === 'SHOW';
+	// In this link, basis HIDE/BLUR hides the avatar; the temporary override shows it blurred instead.
+	$: nsfwShowable = !community.nsfw || $nsfwImageHandling === 'SHOW' || $nsfwQuickBlur;
 
 	// just in case, don't show icons for communities that were removed for some reason
 	$: showIcon =
