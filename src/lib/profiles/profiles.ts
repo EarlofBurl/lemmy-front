@@ -13,6 +13,7 @@ migrate.toProfiles();
 const lsKeys = {
 	defaultInstance: 'profiles-default-instance',
 	profiles: 'profiles-list',
+	instanceActive: (instance: string) => `profiles-instance-active-${instance}`,
 	instanceDefault: (instance: string) => `profiles-instance-default-${instance}`
 };
 
@@ -72,7 +73,9 @@ export function getFallbackProfile(): Profile {
 	const inst = get(instance);
 	return {
 		instance: inst,
-		id: generateProfileID(inst),
+		// Keep the ephemeral fallback outside generateProfileID's profile:<username>@
+		// namespace so it cannot collide with stored guests or a real user named guest.
+		id: `fallback-guest@${inst}`,
 		settings: {
 			show_scores: true,
 			show_avatars: true,
@@ -83,35 +86,48 @@ export function getFallbackProfile(): Profile {
 	};
 }
 
-export function switchInstance(inst: string) {
-	instance.set(inst);
-	switchToInstanceDefaultProfile();
+function findInstanceProfile(inst: string, id: string | null, fallbackProfile: Profile): Profile | null {
+	if (id === null) {
+		return null;
+	}
+
+	const storedProfile = get(profiles).find((profile) => profile.id === id && profile.instance === inst);
+	if (storedProfile) {
+		return storedProfile;
+	}
+
+	return id === fallbackProfile.id ? fallbackProfile : null;
 }
 
 export function getDefaultProfile(): Profile {
 	const inst = get(instance),
 		fallbackProfile = getFallbackProfile(),
 		defaultId = inst
-			? localStorageGet(lsKeys.instanceDefault(inst), null)
-			: localStorageGet(lsKeys.instanceDefault(get(defaultInstance)), null);
+			? localStorageGet<string | null>(lsKeys.instanceDefault(inst), null)
+			: localStorageGet<string | null>(lsKeys.instanceDefault(get(defaultInstance)), null);
 
-	if (defaultId === null) {
-		return fallbackProfile;
-	}
-
-	const profile = get(profiles).find((profile) => {
-		return profile.id === defaultId;
-	});
-
-	return profile && profile.instance === inst ? profile : fallbackProfile;
+	return findInstanceProfile(inst, defaultId, fallbackProfile) ?? fallbackProfile;
 }
 
-const defaultProfile = getDefaultProfile();
-export const profile = writable(profileToStoreValue(defaultProfile));
+function getActiveProfile(): Profile {
+	const inst = get(instance),
+		fallbackProfile = getFallbackProfile(),
+		activeId = inst ? localStorageGet<string | null>(lsKeys.instanceActive(inst), null) : null;
+
+	return findInstanceProfile(inst, activeId, fallbackProfile) ?? getDefaultProfile();
+}
+
+export function switchInstance(inst: string) {
+	instance.set(inst);
+	switchToInstanceDefaultProfile();
+}
+
+const initialProfile = getActiveProfile();
+export const profile = writable(profileToStoreValue(initialProfile));
 
 // if the current profile is removed, we need to re-init with a new default profile
 export function switchToInstanceDefaultProfile() {
-	profile.set(profileToStoreValue(getDefaultProfile()));
+	setProfile(getDefaultProfile());
 }
 
 function getRouteInstance() {
@@ -158,6 +174,8 @@ function profileToStoreValue(profile: Profile) {
 }
 
 export function setProfile(p: Profile) {
+	// Restore the selected account on reload without changing the separate default-account choice.
+	localStorageSet(lsKeys.instanceActive(p.instance), p.id);
 	profile.set(profileToStoreValue(p));
 }
 
@@ -204,7 +222,7 @@ export function addProfile(instance: string, person?: Person, jwt?: string, user
 
 		localStorageSet(lsKeys.profiles, profiles);
 
-		profile.set(profileToStoreValue(newProfile));
+		setProfile(newProfile);
 		return profiles;
 	});
 
@@ -239,7 +257,16 @@ export function updateProfileSettings(id: string, user: Partial<LocalUser>) {
 }
 
 export function logoutProfile(id: string) {
+	const removedProfile = get(profiles).find((profile) => profile.id === id);
 	profiles.update((profiles) => {
 		return profiles.filter((p) => p.id !== id);
 	});
+
+	if (
+		removedProfile &&
+		localStorageGet<string | null>(lsKeys.instanceActive(removedProfile.instance), null) === id &&
+		typeof localStorage !== 'undefined'
+	) {
+		localStorage.removeItem(lsKeys.instanceActive(removedProfile.instance));
+	}
 }
