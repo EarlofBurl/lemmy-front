@@ -173,6 +173,7 @@
 					<ContentViewProvider store={cvStore}>
 						<VirtualFeed
 							feedSize={feedEntries.length}
+							feedKeys={feedEntries.map((entry) => entry.key)}
 							on:more={more}
 							{endOfFeed}
 							feedEndIcon="file-circle-xmark"
@@ -238,7 +239,7 @@
 	import ContentViewProvider from '$lib/ContentViewProvider.svelte';
 	import InboxMilestone from '$lib/InboxMilestone.svelte';
 	import InboxReadButton from '$lib/InboxReadButton.svelte';
-	import { inboxContentEntry, mergeInboxFeed } from '$lib/inbox-feed';
+	import { mergeInboxFeed } from '$lib/inbox-feed';
 	import type { PageData } from './$types';
 	import { getAppContext } from '$lib/app-context';
 	import Title from '$lib/Title.svelte';
@@ -286,10 +287,12 @@
 		(n) => isMilestoneNotification(n) && milestoneNotificationMatchesAccount(n, $profile.instance, $profile.username)
 	);
 	$: unreadMilestoneCount = milestoneEntries.filter((entry) => !entry.read).length;
-	$: feedEntries =
-		data.query.listing === 'All'
-			? mergeInboxFeed($cvStore, milestoneEntries, data.query.sort, data.query.type === 'Unread')
-			: $cvStore.map(inboxContentEntry);
+	$: feedEntries = mergeInboxFeed(
+		$cvStore,
+		data.query.listing === 'All' ? milestoneEntries : [],
+		data.query.sort,
+		data.query.type === 'Unread'
+	);
 
 	function openMilestone(n: AppNotification) {
 		markNotificationRead(n.id);
@@ -378,7 +381,8 @@
 			limit: 20
 		};
 
-		const isListing = (listing: string) => data.query.listing === listing || data.query.listing === 'All';
+		const feedListing = data.query.listing,
+			isListing = (option: string) => feedListing === option || feedListing === 'All';
 
 		const [replies, mentions, messages] = await Promise.all([
 			isListing('Replies') ? client.getReplies(form).then((c) => c.replies) : [],
@@ -389,7 +393,9 @@
 		return {
 			replies,
 			mentions,
-			messages
+			messages,
+			listing: feedListing,
+			sort: data.query.sort
 		};
 	}
 
@@ -399,9 +405,10 @@
 		}
 		loadingContent = true;
 
-		const qs = location.search;
-		const feedData = (await loader.next()).value;
-		if (qs === location.search) {
+		const qs = location.search,
+			requestLoader = loader;
+		const feedData = (await requestLoader.next()).value;
+		if (qs === location.search && requestLoader === loader) {
 			loadingContentFailed = feedData.error;
 			endOfFeed = feedData.endOfFeed;
 			if (!feedData.error && feedData.response) {
@@ -421,14 +428,14 @@
 			mentions = inboxData.mentions.map(mentionViewToContentView),
 			messages = inboxData.messages.map(messageViewToContentView);
 
-		if (data.query.listing === 'All') {
+		if (inboxData.listing === 'All') {
 			return [...replies, ...mentions, ...messages].sort((a, b) => {
 				const aPublished = parseDate(a.published).getTime(),
 					bPublished = parseDate(b.published).getTime();
 
-				if (data.query.sort === 'New') {
+				if (inboxData.sort === 'New') {
 					return bPublished - aPublished;
-				} else if (data.query.sort === 'Old') {
+				} else if (inboxData.sort === 'Old') {
 					return aPublished - bPublished;
 				} else {
 					return b.id - a.id;
@@ -436,7 +443,7 @@
 			});
 		}
 
-		switch (data.query.listing) {
+		switch (inboxData.listing) {
 			case 'Replies':
 				return replies;
 			case 'Mentions':

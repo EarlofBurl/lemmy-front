@@ -21,3 +21,130 @@ export interface VirtualFeedAPI {
 
 export const getVirtualFeedScrollableElement = (el: HTMLElement) =>
 	el.closest<HTMLElement>('.virtual-feed-scroll-container');
+
+export type FeedElementHeights = Map<number, number>;
+
+export interface FeedScrollAnchor {
+	key: string;
+	index: number;
+	/** Offset inside the anchor element, relative to the feed root. */
+	offset: number;
+}
+
+export function averageFeedHeight(heights: FeedElementHeights): number {
+	if (heights.size === 0) {
+		return 100;
+	}
+	let total = 0;
+	for (const height of heights.values()) {
+		total += height;
+	}
+	return total / heights.size;
+}
+
+/** Sum heights by index, using the average for entries not measured yet. */
+export function sumFeedHeights(heights: FeedElementHeights, size: number, indexMax = size, startIndex = 0): number {
+	const start = Math.max(0, startIndex),
+		end = Math.min(Math.max(0, indexMax), size),
+		rangeSize = end - start;
+	if (rangeSize <= 0) {
+		return 0;
+	}
+
+	let total = 0,
+		missing = 0;
+	if (rangeSize <= heights.size) {
+		for (let i = start; i < end; i++) {
+			const height = heights.get(i);
+			if (height === undefined) {
+				missing++;
+			} else {
+				total += height;
+			}
+		}
+	} else {
+		// Sparse maps must not cause an iteration over every missing index.
+		let measured = 0;
+		for (const [index, height] of heights) {
+			if (index >= start && index < end) {
+				total += height;
+				measured++;
+			}
+		}
+		missing = rangeSize - measured;
+	}
+	if (missing > 0) {
+		total += averageFeedHeight(heights) * missing;
+	}
+	return total;
+}
+
+export function findFeedIndexAtHeight(heights: FeedElementHeights, size: number, top: number): number {
+	let topSoFar = 0,
+		average: number | undefined;
+	for (let i = 0; i < size; i++) {
+		const height = heights.get(i);
+		if (height === undefined) {
+			average ??= averageFeedHeight(heights);
+			topSoFar += average;
+		} else {
+			topSoFar += height;
+		}
+		if (topSoFar > top) {
+			return i;
+		}
+	}
+	return size;
+}
+
+/** Move measured heights to their new indices without inventing measurements for new keys. */
+export function remapFeedHeights(
+	oldKeys: string[],
+	newKeys: string[],
+	heights: FeedElementHeights
+): FeedElementHeights {
+	const oldIndices = new Map(oldKeys.map((key, index) => [key, index] as const)),
+		remapped: FeedElementHeights = new Map();
+	newKeys.forEach((key, newIndex) => {
+		const oldIndex = oldIndices.get(key),
+			height = oldIndex === undefined ? undefined : heights.get(oldIndex);
+		if (height !== undefined) {
+			remapped.set(newIndex, height);
+		}
+	});
+	return remapped;
+}
+
+/** Capture the visible item and its offset before a keyed feed changes. */
+export function captureFeedAnchor(
+	keys: string[],
+	heights: FeedElementHeights,
+	relativeTop: number
+): FeedScrollAnchor | undefined {
+	if (keys.length === 0) {
+		return undefined;
+	}
+	const index = Math.max(0, Math.min(keys.length - 1, findFeedIndexAtHeight(heights, keys.length, relativeTop))),
+		top = sumFeedHeights(heights, keys.length, index);
+	return { key: keys[index], index, offset: relativeTop - top };
+}
+
+/**
+ * Restore the anchor after a keyed feed changes. If the anchor itself was
+ * removed, use the item now occupying its former index instead.
+ */
+export function restoreFeedAnchor(
+	keys: string[],
+	heights: FeedElementHeights,
+	anchor: FeedScrollAnchor
+): { index: number; top: number } {
+	if (keys.length === 0) {
+		return { index: 0, top: 0 };
+	}
+	const existingIndex = keys.indexOf(anchor.key),
+		index = Math.max(0, Math.min(existingIndex >= 0 ? existingIndex : anchor.index, keys.length - 1));
+	return {
+		index,
+		top: sumFeedHeights(heights, keys.length, index) + anchor.offset
+	};
+}

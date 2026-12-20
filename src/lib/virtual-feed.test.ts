@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest';
+import {
+	averageFeedHeight,
+	captureFeedAnchor,
+	findFeedIndexAtHeight,
+	remapFeedHeights,
+	restoreFeedAnchor,
+	sumFeedHeights
+} from './virtual-feed';
+
+describe('virtual feed keyed heights', () => {
+	it('uses the average for sparse, unmeasured indices', () => {
+		const heights = new Map([
+			[0, 100],
+			[2, 300]
+		]);
+
+		expect(averageFeedHeight(heights)).toBe(200);
+		expect(sumFeedHeights(heights, 4)).toBe(800);
+		expect(sumFeedHeights(heights, 4, 2)).toBe(300);
+		expect(sumFeedHeights(heights, 4, 3, 1)).toBe(500);
+		expect(findFeedIndexAtHeight(heights, 4, 150)).toBe(1);
+		expect(findFeedIndexAtHeight(heights, 4, 300)).toBe(2);
+		expect(findFeedIndexAtHeight(heights, 4, 10_000)).toBe(4);
+	});
+
+	it('remaps measured heights when an item is inserted', () => {
+		const oldKeys = ['a', 'b', 'c'],
+			newKeys = ['x', 'a', 'b', 'c'],
+			heights = new Map([
+				[0, 100],
+				[1, 200],
+				[2, 300]
+			]),
+			remapped = remapFeedHeights(oldKeys, newKeys, heights);
+
+		expect([...remapped.entries()]).toEqual([
+			[1, 100],
+			[2, 200],
+			[3, 300]
+		]);
+		expect(remapped.has(0)).toBe(false);
+		expect(sumFeedHeights(remapped, newKeys.length)).toBe(800);
+	});
+
+	it('keeps the visible anchor stable when an item is inserted before it', () => {
+		const oldKeys = ['a', 'b', 'c', 'd'],
+			oldHeights = new Map([
+				[0, 100],
+				[1, 100],
+				[2, 100],
+				[3, 100]
+			]),
+			anchor = captureFeedAnchor(oldKeys, oldHeights, 250)!,
+			newKeys = ['x', 'a', 'b', 'c', 'd'],
+			newHeights = remapFeedHeights(oldKeys, newKeys, oldHeights),
+			restored = restoreFeedAnchor(newKeys, newHeights, anchor);
+
+		expect(anchor).toEqual({ key: 'c', index: 2, offset: 50 });
+		expect(restored).toEqual({ index: 3, top: 350 });
+	});
+
+	it('keeps the visible anchor stable when an item is removed before it', () => {
+		const oldKeys = ['a', 'b', 'c', 'd'],
+			oldHeights = new Map([
+				[0, 100],
+				[1, 100],
+				[2, 100],
+				[3, 100]
+			]),
+			anchor = captureFeedAnchor(oldKeys, oldHeights, 250)!,
+			newKeys = ['a', 'c', 'd'],
+			newHeights = remapFeedHeights(oldKeys, newKeys, oldHeights),
+			restored = restoreFeedAnchor(newKeys, newHeights, anchor);
+
+		expect(restored).toEqual({ index: 1, top: 150 });
+	});
+
+	it('uses the former position when the anchor itself is removed', () => {
+		const oldKeys = ['a', 'b', 'c', 'd'],
+			oldHeights = new Map([
+				[0, 100],
+				[1, 100],
+				[2, 100],
+				[3, 100]
+			]),
+			anchor = captureFeedAnchor(oldKeys, oldHeights, 150)!,
+			newKeys = ['a', 'c', 'd'],
+			newHeights = remapFeedHeights(oldKeys, newKeys, oldHeights),
+			restored = restoreFeedAnchor(newKeys, newHeights, anchor);
+
+		expect(anchor.key).toBe('b');
+		expect(restored).toEqual({ index: 1, top: 150 });
+	});
+
+	it('follows the anchor through an arbitrary reorder', () => {
+		const oldKeys = ['a', 'b', 'c'],
+			oldHeights = new Map([
+				[0, 100],
+				[1, 200],
+				[2, 300]
+			]),
+			anchor = captureFeedAnchor(oldKeys, oldHeights, 150)!,
+			newKeys = ['c', 'a', 'b'],
+			newHeights = remapFeedHeights(oldKeys, newKeys, oldHeights),
+			restored = restoreFeedAnchor(newKeys, newHeights, anchor);
+
+		expect(anchor).toEqual({ key: 'b', index: 1, offset: 50 });
+		expect([...newHeights.entries()]).toEqual([
+			[0, 300],
+			[1, 100],
+			[2, 200]
+		]);
+		expect(restored).toEqual({ index: 2, top: 450 });
+	});
+
+	it('does not iterate every missing index or compute unused averages', () => {
+		class CountingHeights extends Map<number, number> {
+			gets = 0;
+			valueReads = 0;
+
+			override get(key: number): number | undefined {
+				this.gets++;
+				return super.get(key);
+			}
+
+			override values(): IterableIterator<number> {
+				this.valueReads++;
+				return super.values();
+			}
+		}
+
+		const sparse = new CountingHeights([
+			[0, 100],
+			[999_999, 300]
+		]);
+		expect(sumFeedHeights(sparse, 1_000_000)).toBe(200_000_000);
+		expect(sparse.gets).toBe(0);
+		expect(sparse.valueReads).toBe(1);
+
+		const measured = new CountingHeights([
+			[0, 100],
+			[1, 200],
+			[2, 300]
+		]);
+		expect(sumFeedHeights(measured, 3, 2)).toBe(300);
+		expect(findFeedIndexAtHeight(measured, 3, 50)).toBe(0);
+		expect(measured.valueReads).toBe(0);
+	});
+
+	it('handles empty feeds and feeds without measurements', () => {
+		expect(captureFeedAnchor([], new Map(), 100)).toBeUndefined();
+		expect(restoreFeedAnchor([], new Map(), { key: 'a', index: 0, offset: 20 })).toEqual({
+			index: 0,
+			top: 0
+		});
+		expect(sumFeedHeights(new Map(), 3)).toBe(300);
+	});
+});

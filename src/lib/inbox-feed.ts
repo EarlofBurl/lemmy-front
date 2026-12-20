@@ -31,17 +31,27 @@ export function mergeInboxFeed(
 	sort: string,
 	unreadOnly = false
 ): InboxFeedEntry[] {
-	const entries: InboxFeedEntry[] = [
-		...content.map(inboxContentEntry),
-		...milestones
+	const contentEntries = content.filter((item) => !unreadOnly || !('read' in item && item.read)).map(inboxContentEntry),
+		milestoneEntries: InboxFeedEntry[] = milestones
 			.filter((milestone) => !unreadOnly || !milestone.read)
 			.map((milestone) => ({
 				kind: 'milestone' as const,
 				key: `milestone:${milestone.id}`,
 				published: milestone.ts,
 				milestone
-			}))
-	];
+			}));
+
+	if (sort === 'Hot' || sort === 'Top') {
+		// The API has already ranked content for these sorts. Do not disguise a
+		// second chronological sort as Hot/Top; local milestones simply follow.
+		return [
+			...contentEntries,
+			...milestoneEntries.sort((a, b) => b.published - a.published || a.key.localeCompare(b.key))
+		];
+	}
+
 	const direction = sort === 'Old' ? 1 : -1;
-	return entries.sort((a, b) => direction * (a.published - b.published) || a.key.localeCompare(b.key));
+	return [...contentEntries, ...milestoneEntries].sort(
+		(a, b) => direction * (a.published - b.published) || a.key.localeCompare(b.key)
+	);
 }

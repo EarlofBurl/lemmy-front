@@ -3,7 +3,8 @@ import type { ContentView } from './content-views';
 import type { AppNotification } from './notifications';
 import { inboxContentEntry, mergeInboxFeed } from './inbox-feed';
 
-const content = (id: number, published: string, type = 'reply') => ({ id, published, type }) as unknown as ContentView;
+const content = (id: number, published: string, type = 'reply', read = false) =>
+	({ id, published, type, read }) as unknown as ContentView;
 const milestone = (id: string, ts: number, read: boolean): AppNotification => ({
 	id,
 	ts,
@@ -38,11 +39,21 @@ describe('inbox feed merging', () => {
 		]);
 	});
 
-	it('filters only local milestones for Unread', () => {
-		expect(mergeInboxFeed(contentItems, milestones, 'New', true).map((entry) => entry.key)).toEqual([
+	it('filters read milestones and remote content for Unread', () => {
+		const readReply = content(3, '2026-01-05T00:00:00Z', 'reply', true);
+		expect(mergeInboxFeed([...contentItems, readReply], milestones, 'New', true).map((entry) => entry.key)).toEqual([
 			'content:reply:2',
 			'milestone:m1',
 			'content:reply:1'
+		]);
+	});
+
+	it.each(['Hot', 'Top'])('preserves API content order and appends milestones for %s', (sort) => {
+		expect(mergeInboxFeed(contentItems, milestones, sort).map((entry) => entry.key)).toEqual([
+			'content:reply:1',
+			'content:reply:2',
+			'milestone:m2',
+			'milestone:m1'
 		]);
 	});
 

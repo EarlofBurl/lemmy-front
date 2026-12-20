@@ -1,6 +1,12 @@
 <style lang="scss">
 	.virtual-feed-root {
 		position: relative;
+		// VirtualFeed restores scroll positions itself. Native anchors would
+		// apply a second adjustment when keyed rows are inserted or removed.
+		overflow-anchor: none;
+		* {
+			overflow-anchor: none;
+		}
 	}
 	.virtual-feed {
 		position: relative;
@@ -33,11 +39,22 @@
 </div>
 
 <script lang="ts">
-	import { onDestroy, createEventDispatcher, setContext } from 'svelte';
+	import { onDestroy, createEventDispatcher, setContext, tick } from 'svelte';
 	import { browser } from '$app/environment';
 	import InfiniteFeed from './feeds/posts/InfiniteFeed.svelte';
 	import { Throttler } from './utils';
-	import { _BUFFER_CONTEXT_KEY, getVirtualFeedScrollableElement, type VirtualFeedAPI } from './virtual-feed';
+	import {
+		_BUFFER_CONTEXT_KEY,
+		averageFeedHeight,
+		captureFeedAnchor,
+		findFeedIndexAtHeight,
+		getVirtualFeedScrollableElement,
+		remapFeedHeights,
+		restoreFeedAnchor,
+		sumFeedHeights,
+		type FeedScrollAnchor,
+		type VirtualFeedAPI
+	} from './virtual-feed';
 	import { writable } from 'svelte/store';
 	import { recordDiagnostic } from './freeze-diagnostics';
 
@@ -63,6 +80,9 @@
 
 	// number of items in the entire feed
 	export let feedSize: number;
+	// Optional stable, unique keys in feed order. When provided, measured heights
+	// and the scroll anchor follow their items instead of their numeric indices.
+	export let feedKeys: string[] | undefined = undefined;
 	// the number of items the virtural viewport scrolls by when shifting
 	// export let scrollAmount = 1;
 	// how many items away from the bottom of the feed before we want to alert
@@ -113,8 +133,16 @@
 	// cache last known sizes of elements, so we know how to reposition the feed
 	// as items stop being rendered
 	let lastKnownElementHeights = new Map<number, number>();
+	let currentFeedKeys: string[] = [],
+		feedKeyRevision = 0;
 
-	$: hadInitialMeasurement = lastKnownElementHeights.size >= INITIAL_MINIMUM_RENDER_ITEMS;
+	// Once enough items have been measured, filtering must not make the feed
+	// fall back to its initial measurement state.
+	let hadInitialMeasurement = false;
+	$: if (!hadInitialMeasurement && lastKnownElementHeights.size >= INITIAL_MINIMUM_RENDER_ITEMS) {
+		hadInitialMeasurement = true;
+	}
+	$: reconcileFeedKeys(feedKeys);
 	// if we've measured the first few items, re-render just once to figure out
 	// how many we actually should show, now that we can estimate an average height
 	let firstRerenderDone = false;
@@ -127,10 +155,12 @@
 	// the size of all known (and guess at unknown) items. used to keep a consistent
 	// scrollable area, otherwise if you scroll back up your scrollbar shrinks,
 	// and we wouldn't be able to arbitrarily scroll by index to unseen items
-	$: feedMaxHeight =
-		sumHeights(lastKnownElementHeights) + getAverageHeight() * (feedSize - lastKnownElementHeights.size);
+	$: feedMaxHeight = sumFeedHeights(lastKnownElementHeights, feedSize);
 
 	function updateRenderedWindowPosition() {
+		if (!virtualFeedWindowEl) {
+			return;
+		}
 		// the Y transform used to push down the feed to its expected position
 		const top = sumHeights(lastKnownElementHeights, startIndex);
 		virtualFeedWindowEl.style.top = top + 'px';
@@ -148,12 +178,20 @@
 		mounted = true;
 	}
 
-	function sumHeights(heights: Map<number, number>, indexMax = Infinity, startIndex = 0) {
-		let total = 0;
-		for (let i = startIndex; i < Math.min(indexMax, heights.size); i++) {
-			total += heights.get(i) ?? 0;
+	function sumHeights(heights: Map<number, number>, indexMax = feedSize, startIndex = 0) {
+		return sumFeedHeights(heights, feedSize, indexMax, startIndex);
+	}
+
+	function getScrollTop() {
+		return scrollContainer?.scrollTop ?? window.scrollY;
+	}
+
+	function setScrollTop(top: number) {
+		if (scrollContainer) {
+			scrollContainer.scrollTop = top;
+		} else {
+			window.scrollTo({ top });
 		}
-		return total;
 	}
 
 	function observeFeedElement(el: HTMLElement, index: number) {
@@ -252,26 +290,75 @@
 	}
 
 	function getAverageHeight() {
-		if (lastKnownElementHeights.size === 0) {
-			// total guess if we have not measured
-			return 100;
-		}
-		const sum = sumHeights(lastKnownElementHeights);
-		return sum / lastKnownElementHeights.size;
+		return averageFeedHeight(lastKnownElementHeights);
 	}
 
 	function findIndexAtHeight(top: number) {
-		let topSoFar = 0;
+		return findFeedIndexAtHeight(lastKnownElementHeights, feedSize, top);
+	}
 
-		for (let i = 0; i < lastKnownElementHeights.size; i++) {
-			topSoFar += lastKnownElementHeights.get(i) ?? 0;
-
-			if (topSoFar > top) {
-				// return the index
-				return i;
-			}
+	function reconcileFeedKeys(newKeys: string[] | undefined) {
+		if (
+			!newKeys ||
+			(newKeys.length === currentFeedKeys.length && newKeys.every((key, index) => key === currentFeedKeys[index]))
+		) {
+			return;
 		}
-		return lastKnownElementHeights.size;
+		const oldKeys = currentFeedKeys,
+			revision = ++feedKeyRevision;
+		currentFeedKeys = [...newKeys];
+
+		if (oldKeys.length === 0) {
+			return;
+		}
+
+		const oldKeySet = new Set(oldKeys),
+			hasOverlap = newKeys.some((key) => oldKeySet.has(key));
+		if (!hasOverlap) {
+			// A completely different data set (for example another inbox filter)
+			// must not inherit heights or the measurement state of the old one.
+			lastKnownElementHeights = new Map();
+			hadInitialMeasurement = false;
+			firstRerenderDone = false;
+			startIndex = 0;
+			viewportTopIndex = 0;
+			length = Math.min(feedSize, 20);
+			if (mounted) {
+				setScrollTop(virtualFeedRootEl.offsetTop);
+				updateRenderedWindowPosition();
+				scheduleViewportItemsCalculation();
+			}
+			return;
+		}
+
+		const anchor: FeedScrollAnchor | undefined = mounted
+			? captureFeedAnchor(oldKeys, lastKnownElementHeights, getScrollTop() - virtualFeedRootEl.offsetTop)
+			: undefined;
+		lastKnownElementHeights = remapFeedHeights(oldKeys, newKeys, lastKnownElementHeights);
+		if (!anchor || !mounted) {
+			return;
+		}
+
+		// Wait for the new feed height and rows to reach the DOM before scrolling,
+		// otherwise the browser can clamp the restored position to the old height.
+		void tick().then(() => {
+			if (revision !== feedKeyRevision || !mounted) {
+				return;
+			}
+			const restored = restoreFeedAnchor(currentFeedKeys, lastKnownElementHeights, anchor);
+			startIndex = Math.min(feedSize, Math.max(0, restored.index));
+			viewportTopIndex = restored.index;
+			setScrollTop(virtualFeedRootEl.offsetTop + restored.top);
+			updateRenderedWindowPosition();
+			recordDiagnostic('virtual-key-anchor', {
+				key: anchor.key,
+				fromIndex: anchor.index,
+				toIndex: restored.index,
+				top: restored.top,
+				mapSize: lastKnownElementHeights.size
+			});
+			computeViewportItems();
+		});
 	}
 
 	function requestMore() {
