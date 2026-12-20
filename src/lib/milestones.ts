@@ -3,13 +3,7 @@
 // opens the post — or the comment in its post context — on click
 import type { CommentView, LemmyHttp, PostView } from 'lemmy-js-client';
 import { get } from 'svelte/store';
-import {
-	queueNotificationUrl,
-	sendNotification,
-	addNotification,
-	notificationAccountScope,
-	notificationList
-} from './notifications';
+import { sendNotification, addNotification, notificationAccountScope, notificationList } from './notifications';
 import { nameAtInstance } from './nav-utils';
 
 // 5, 10, 50, 100 and — for fun — 1000
@@ -214,10 +208,10 @@ export async function checkScoreMilestones(
 			key: milestoneNotificationKey(instance, username, c.key, c.milestone)
 		});
 		if (added && osNotificationsEnabled) {
-			queueNotificationUrl(url);
 			await sendNotification(
 				`${c.milestone} upvotes!`,
-				`Your ${what} reached ${c.milestone} upvotes. ${snippet(text)}`
+				`Your ${what} reached ${c.milestone} upvotes. ${snippet(text)}`,
+				url
 			);
 		}
 	}

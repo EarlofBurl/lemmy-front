@@ -211,14 +211,18 @@ describe('score milestone persistence', () => {
 		});
 	});
 
-	it('keeps in-app entries but skips the OS queue when OS notifications are disabled', async () => {
+	it('does not queue navigation when displaying or disabling OS notifications', async () => {
 		response.posts = [postWithUpvotes(5)];
 		await checkScoreMilestones(client, 'lemmy.world', 'alice');
+		expect(storage.getItem('pending-notification-urls')).toBeNull();
 
 		response.posts = [postWithUpvotes(10)];
 		await checkScoreMilestones(client, 'lemmy.world', 'alice', false);
 
-		expect(get(notificationList).map((n) => n.title)).toEqual(['10 upvotes!']);
+		response.posts = [postWithUpvotes(50)];
+		await checkScoreMilestones(client, 'lemmy.world', 'alice');
+
+		expect(get(notificationList).map((n) => n.title)).toEqual(['50 upvotes!', '10 upvotes!']);
 		expect(storage.getItem('pending-notification-urls')).toBeNull();
 	});
 

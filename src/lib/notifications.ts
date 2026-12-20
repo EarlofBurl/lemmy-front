@@ -225,45 +225,54 @@ export async function requestNotificationPermission(): Promise<boolean> {
 	return (await Notification.requestPermission()) === 'granted';
 }
 
-export async function sendNotification(title: string, body: string): Promise<void> {
+export const NOTIFICATION_OPEN_EVENT = 'fedi-front:notification-open';
+
+export function openNotificationUrl(url: string): void {
+	window.dispatchEvent(new CustomEvent(NOTIFICATION_OPEN_EVENT, { detail: normalizeNotificationUrl(url) }));
+}
+
+export function notificationActionUrl(
+	actionId: string,
+	extra: Record<string, unknown> | undefined
+): string | undefined {
+	if (actionId !== 'tap') {
+		return undefined;
+	}
+	const url = extra?.url;
+	return typeof url === 'string' ? normalizeNotificationUrl(url) : undefined;
+}
+
+export async function sendNotification(title: string, body: string, url?: string): Promise<void> {
 	if (isTauri) {
 		const { isPermissionGranted, sendNotification: send } = await import('@tauri-apps/plugin-notification');
 		if (await isPermissionGranted()) {
-			send({ title, body });
+			send({ title, body, ...(url ? { extra: { url: normalizeNotificationUrl(url) } } : {}) });
 		}
 		return;
 	}
 
 	if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
 		const n = new Notification(title, { body });
-		// clicking the browser notification focuses this tab, where the
-		// queued url is consumed on the focus event
-		n.onclick = () => window.focus();
+		// Navigation happens only for an explicit click, never when the
+		// notification is displayed, the tab gains focus or the app reloads.
+		n.onclick = () => {
+			window.focus();
+			if (url) {
+				openNotificationUrl(url);
+			}
+		};
 	}
 }
 
-// urls queued by notifications, consumed on app start / window focus so a click
-// on a notification lands on the post/comment it was about
+// Legacy builds queued URLs when showing a notification and navigated on the
+// next focus/reload. Remove that stale state without consuming it as a click.
 const PENDING_URLS_KEY = 'pending-notification-urls';
 
-export function queueNotificationUrl(url: string): void {
+export function clearPendingNotificationUrls(): void {
 	try {
-		const raw = localStorage.getItem(PENDING_URLS_KEY);
-		const list: string[] = raw ? JSON.parse(raw) : [];
-		list.push(normalizeNotificationUrl(url));
-		localStorage.setItem(PENDING_URLS_KEY, JSON.stringify(list));
-	} catch {
-		// storage full/blocked — notification still shows, just without deep link
-	}
-}
-
-export function consumePendingNotificationUrls(): string[] {
-	try {
-		const raw = localStorage.getItem(PENDING_URLS_KEY);
 		localStorage.removeItem(PENDING_URLS_KEY);
-		return raw ? (JSON.parse(raw) as string[]).map(normalizeNotificationUrl) : [];
 	} catch {
-		return [];
+		// Storage can be blocked; there is no queue left to navigate in that case.
 	}
 }
 

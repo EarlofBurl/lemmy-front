@@ -1,10 +1,13 @@
-import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import type { LemmyHttp } from 'lemmy-js-client';
 import {
 	addInboxNotifications,
 	addNotification,
+	clearPendingNotificationUrls,
 	isMilestoneNotification,
+	NOTIFICATION_OPEN_EVENT,
+	notificationActionUrl,
 	markAllNotificationsRead,
 	markInboxNotificationsRead,
 	markNotificationRead,
@@ -14,6 +17,7 @@ import {
 	notificationList,
 	normalizeNotificationUrl,
 	removeNotification,
+	sendNotification,
 	unreadNotificationCount,
 	updateInboxBaseline
 } from './notifications';
@@ -145,6 +149,105 @@ describe('notification post links', () => {
 			url: '/piefed.social/c/technology/post/42'
 		});
 		expect(entry?.url).toBe('/piefed.social/post/42');
+	});
+});
+
+describe('notification click navigation', () => {
+	class MockNotification {
+		static permission = 'granted';
+		static instances: MockNotification[] = [];
+		onclick: (() => void) | null = null;
+
+		constructor(
+			public title: string,
+			public options: { body: string }
+		) {
+			MockNotification.instances.push(this);
+		}
+	}
+
+	class MockCustomEvent {
+		type: string;
+		detail: string;
+
+		constructor(type: string, init: { detail: string }) {
+			this.type = type;
+			this.detail = init.detail;
+		}
+	}
+
+	function mockStorage() {
+		const values = new Map<string, string>();
+		return {
+			getItem: (key: string) => values.get(key) ?? null,
+			setItem: (key: string, value: string) => values.set(key, String(value)),
+			removeItem: (key: string) => values.delete(key)
+		};
+	}
+
+	beforeEach(() => {
+		MockNotification.instances = [];
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('maps only an explicit Tauri tap with a valid url', () => {
+		expect(notificationActionUrl('tap', { url: '/lemmy.world/c/technology/post/42' })).toBe('/lemmy.world/post/42');
+		expect(notificationActionUrl('dismiss', { url: '/lemmy.world/post/42' })).toBeUndefined();
+		expect(notificationActionUrl('tap', {})).toBeUndefined();
+		expect(notificationActionUrl('tap', { url: 42 })).toBeUndefined();
+		expect(notificationActionUrl('tap', undefined)).toBeUndefined();
+	});
+
+	it('clears legacy queued urls without consuming them as clicks', () => {
+		const storage = mockStorage();
+		vi.stubGlobal('localStorage', storage);
+		storage.setItem('pending-notification-urls', JSON.stringify(['/lemmy.world/post/42']));
+
+		clearPendingNotificationUrls();
+
+		expect(storage.getItem('pending-notification-urls')).toBeNull();
+	});
+
+	it('does nothing on display and emits a normalized url only on browser click', async () => {
+		const storage = mockStorage();
+		const dispatchEvent = vi.fn();
+		const focus = vi.fn();
+		vi.stubGlobal('localStorage', storage);
+		vi.stubGlobal('window', { dispatchEvent, focus });
+		vi.stubGlobal('CustomEvent', MockCustomEvent);
+		vi.stubGlobal('Notification', MockNotification);
+
+		await sendNotification('10 upvotes!', 'body', '/lemmy.world/c/technology/post/42');
+
+		expect(MockNotification.instances).toHaveLength(1);
+		expect(dispatchEvent).not.toHaveBeenCalled();
+		expect(focus).not.toHaveBeenCalled();
+		expect(storage.getItem('pending-notification-urls')).toBeNull();
+
+		MockNotification.instances[0].onclick!();
+
+		expect(focus).toHaveBeenCalledTimes(1);
+		expect(dispatchEvent).toHaveBeenCalledTimes(1);
+		const event = dispatchEvent.mock.calls[0][0] as MockCustomEvent;
+		expect(event.type).toBe(NOTIFICATION_OPEN_EVENT);
+		expect(event.detail).toBe('/lemmy.world/post/42');
+	});
+
+	it('only focuses the tab for a browser notification without a url', async () => {
+		const dispatchEvent = vi.fn();
+		const focus = vi.fn();
+		vi.stubGlobal('window', { dispatchEvent, focus });
+		vi.stubGlobal('CustomEvent', MockCustomEvent);
+		vi.stubGlobal('Notification', MockNotification);
+
+		await sendNotification('New reply', 'body');
+		MockNotification.instances[0].onclick!();
+
+		expect(focus).toHaveBeenCalledTimes(1);
+		expect(dispatchEvent).not.toHaveBeenCalled();
 	});
 });
 

@@ -381,7 +381,10 @@
 	import UpdateCheck from '$lib/UpdateCheck.svelte';
 	import {
 		notifyNewUnread,
-		consumePendingNotificationUrls,
+		clearPendingNotificationUrls,
+		NOTIFICATION_OPEN_EVENT,
+		openNotificationUrl,
+		notificationActionUrl,
 		notificationList,
 		notificationAccountScope,
 		notificationMatchesBell,
@@ -411,6 +414,7 @@
 	} from '$lib/theme-stores';
 	import { profile, instance } from '$lib/profiles/profiles';
 	import { installFreezeDiagnostics, recordDiagnostic } from '$lib/freeze-diagnostics';
+	import { isTauri } from '$lib/tauri';
 
 	export let data;
 
@@ -625,18 +629,16 @@
 		}
 	}
 
-	// open the post/comment a notification was about when the app gains focus
-	// (clicking an OS/browser notification focuses the window/tab)
-	function consumePendingNotifications() {
-		for (const url of consumePendingNotificationUrls()) {
-			goto(url);
+	function onNotificationOpen(event: Event) {
+		const url = (event as CustomEvent<string>).detail;
+		if (typeof url === 'string') {
+			goto(normalizeNotificationUrl(url));
 		}
 	}
 
 	function onWindowFocus() {
-		consumePendingNotifications();
-		// re-check read flags so posts marked read on another device while
-		// this tab was in the background show up as read
+		// Focus alone never opens a notification. Only refresh read state and
+		// the unread count when the user returns to this tab.
 		resyncReadStates();
 		scheduleUnreadRefresh();
 	}
@@ -746,11 +748,39 @@
 	const unreadReportPollMS = 1000 * 60 * 1;
 	let pollIntervals: ReturnType<typeof setInterval>[] = [],
 		headerResizeObserver: ResizeObserver,
-		destroyFreezeDiagnostics: (() => void) | undefined;
+		destroyFreezeDiagnostics: (() => void) | undefined,
+		notificationActionUnlisten: (() => Promise<void>) | undefined,
+		notificationLayoutDestroyed = false;
 
 	onMount(async () => {
+		notificationLayoutDestroyed = false;
 		milestonesInitialized = true;
 		destroyFreezeDiagnostics = installFreezeDiagnostics();
+		clearPendingNotificationUrls();
+		window.addEventListener(NOTIFICATION_OPEN_EVENT, onNotificationOpen);
+		if (isTauri) {
+			try {
+				const { onAction } = await import('@tauri-apps/plugin-notification');
+				if (notificationLayoutDestroyed) {
+					return;
+				}
+				const listener = await onAction((event) => {
+					window.focus();
+					const url = notificationActionUrl(event.actionId, event.notification?.extra);
+					if (url) {
+						openNotificationUrl(url);
+					}
+				});
+				if (notificationLayoutDestroyed) {
+					void listener.unregister().catch(() => {});
+					return;
+				}
+				notificationActionUnlisten = () => listener.unregister();
+			} catch {
+				// Notification actions are unavailable on this platform; the
+				// in-app notification dropdown remains fully usable.
+			}
+		}
 		// track the height of the header, wanted for some styling in various places
 		// where fixed/absolutely positioned elements need to be below the header (which is fixed)
 		const header = document.querySelector('header');
@@ -768,7 +798,7 @@
 		// if they want the sidebar to stay open, start with it open
 		$navSidebarOpen = $navSidebarDocked;
 
-		// clicking a notification focuses the window/tab — open whatever it pointed at
+		// returning to the tab refreshes read state without opening posts
 		window.addEventListener('focus', onWindowFocus);
 
 		if (!jwt) {
@@ -777,7 +807,6 @@
 
 		checkUnread();
 		checkUnreadReports();
-		consumePendingNotifications();
 
 		pollIntervals = [
 			setInterval(checkUnread, unreadPollMS),
@@ -787,10 +816,15 @@
 	});
 
 	onDestroy(() => {
+		notificationLayoutDestroyed = true;
 		pollIntervals.forEach(clearInterval);
 		headerResizeObserver?.disconnect();
 		destroyFreezeDiagnostics?.();
 		window.removeEventListener('focus', onWindowFocus);
+		window.removeEventListener(NOTIFICATION_OPEN_EVENT, onNotificationOpen);
+		if (notificationActionUnlisten) {
+			void notificationActionUnlisten().catch(() => {});
+		}
 	});
 
 	function onHeaderTitleClick() {
