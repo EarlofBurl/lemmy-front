@@ -1,7 +1,11 @@
 <style>
-	:global(.inbox-layout) {
+	:global(.layout.size-medium.inbox-layout) {
 		display: flex;
 		flex-direction: column;
+		contain: inline-size;
+		width: 100%;
+		max-width: 80rem;
+		min-width: 0;
 		height: calc(100vh - var(--app-header-height));
 	}
 </style>

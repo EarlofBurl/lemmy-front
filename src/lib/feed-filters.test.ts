@@ -35,9 +35,9 @@ describe('backend-specific sort options', () => {
 });
 
 describe('inbox message status buttons', () => {
-	it('keeps the existing query values while labeling the read view', () => {
+	it('keeps the existing query values while labeling the complete inbox view', () => {
 		expect(InboxTypes).toEqual([
-			{ value: 'All', label: 'Read' },
+			{ value: 'All', label: 'Inbox' },
 			{ value: 'Unread', label: 'Unread' }
 		]);
 	});

@@ -42,10 +42,21 @@
 		margin: 0;
 		white-space: nowrap;
 	}
-	.inbox-sort {
+	.inbox-sort-actions {
 		grid-column: 3;
 		grid-row: 1;
 		justify-self: end;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 0.25rem;
+		min-width: 0;
+	}
+	.inbox-sort-actions :global(.button) {
+		margin: 0;
+		white-space: nowrap;
+	}
+	.inbox-sort {
 		min-width: 0;
 	}
 	.inbox-content {
@@ -59,7 +70,7 @@
 			grid-column: 1;
 			grid-row: 1;
 		}
-		.inbox-sort {
+		.inbox-sort-actions {
 			grid-column: 2;
 			grid-row: 1;
 		}
@@ -69,75 +80,26 @@
 			justify-self: center;
 		}
 	}
+	@media (max-width: 400px) {
+		.inbox-listing {
+			grid-column: 1 / -1;
+			grid-row: 1;
+		}
+		.inbox-sort-actions {
+			grid-column: 1 / -1;
+			grid-row: 2;
+			max-width: none;
+			flex-wrap: nowrap;
+		}
+		.inbox-actions {
+			grid-column: 1 / -1;
+			grid-row: 3;
+		}
+	}
 	.upvotes-hint {
 		opacity: 0.7;
 		font-size: 0.9rem;
 		margin: 0.25rem 0;
-	}
-	.notification-item {
-		align-items: flex-start;
-		border-bottom: 1px solid var(--sx-gray-transparent-dark);
-		cursor: pointer;
-	}
-	.notification-item.unread {
-		background: var(--sx-orange-transparent, rgba(255, 140, 0, 0.12));
-	}
-	.notification-item-main {
-		display: flex;
-		gap: 0.5rem;
-		flex: 1;
-		min-width: 0;
-		text-align: left;
-		padding: 0.5rem 0.25rem 0.5rem 0.75rem;
-	}
-	.notification-item-text {
-		display: flex;
-		flex-direction: column;
-		gap: 0.15rem;
-		flex: 1;
-		min-width: 0;
-	}
-	.notification-thumb {
-		width: 3rem;
-		height: 3rem;
-		object-fit: cover;
-		border-radius: 0.3rem;
-		flex-shrink: 0;
-		align-self: center;
-	}
-	.notification-item-top {
-		justify-content: space-between;
-		gap: 0.5rem;
-	}
-	.notification-item time {
-		font-size: 0.75rem;
-		opacity: 0.7;
-		white-space: nowrap;
-	}
-	.notification-community {
-		font-size: 0.75rem;
-		opacity: 0.7;
-	}
-	.notification-body {
-		font-size: 0.85rem;
-		opacity: 0.85;
-		overflow: hidden;
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		-webkit-box-orient: vertical;
-	}
-	.notification-dismiss {
-		align-self: flex-start;
-		background: none;
-		border: none;
-		color: var(--sx-text-color);
-		opacity: 0.5;
-		cursor: pointer;
-		padding: 0.5rem 0.6rem;
-		flex-shrink: 0;
-	}
-	.notification-dismiss:hover {
-		opacity: 1;
 	}
 </style>
 
@@ -171,22 +133,22 @@
 								{opt.label}
 							</button>
 						{/each}
-						{#if queryType === 'Unread'}
-							<BusyButton
-								type="button"
-								cl="button secondary mark-all-read"
-								busy={$markAllReadState.busy}
-								on:click={$markAllReadState.submit}
-								disabled={$unreadCount === 0}>Mark All As Read</BusyButton
-							>
-						{/if}
 					</div>
-					<div class="inbox-sort">
-						<Select label="Sort" name="sort" required value={data.query.sort}>
-							{#each InboxSortOptions as opt}
-								<option value={opt.value}>{opt.label}</option>
-							{/each}
-						</Select>
+					<div class="inbox-sort-actions">
+						<BusyButton
+							type="button"
+							cl="button secondary mark-all-read"
+							busy={$markAllReadState.busy}
+							on:click={$markAllReadState.submit}
+							disabled={$unreadCount === 0 && unreadMilestoneCount === 0}>Mark All As Read</BusyButton
+						>
+						<div class="inbox-sort">
+							<Select label="Sort" name="sort" required value={data.query.sort}>
+								{#each InboxSortOptions as opt}
+									<option value={opt.value}>{opt.label}</option>
+								{/each}
+							</Select>
+						</div>
 					</div>
 				{/if}
 			</form>
@@ -199,45 +161,11 @@
 						the history lasts as long as the notification list (last 100 entries).
 					</p>
 					{#each milestoneEntries as n (n.id)}
-						<div
-							class="notification-item f-row align-items-start"
-							class:unread={!n.read}
-							role="button"
-							tabindex="0"
-							on:click={() => openMilestone(n)}
-							on:keydown={(e) => {
-								if (e.key === 'Enter' || e.key === ' ') {
-									e.preventDefault();
-									openMilestone(n);
-								}
-							}}
-						>
-							<div class="notification-item-main">
-								{#if n.image}
-									<img class="notification-thumb" src={n.image} alt="" loading="lazy" />
-								{/if}
-								<div class="notification-item-text">
-									<span class="f-row align-items-center notification-item-top">
-										<strong>{n.title}</strong>
-										<time>{toRelativeTime(new Date(n.ts).toISOString())}</time>
-									</span>
-									{#if n.community}
-										<span class="notification-community">in {n.community}</span>
-									{/if}
-									{#if n.body}
-										<span class="notification-body">{n.body}</span>
-									{/if}
-								</div>
-							</div>
-							<button
-								class="notification-dismiss"
-								title="Dismiss"
-								aria-label="Dismiss notification"
-								on:click|stopPropagation={() => removeNotification(n.id)}
-							>
-								<Icon icon="xmark" />
-							</button>
-						</div>
+						<InboxMilestone
+							notification={n}
+							on:open={(event) => openMilestone(event.detail)}
+							on:dismiss={(event) => removeNotification(event.detail)}
+						/>
 					{:else}
 						<p class="upvotes-hint">No upvote milestones yet.</p>
 					{/each}
@@ -246,7 +174,7 @@
 				<Stack dir="c" gap={2}>
 					<ContentViewProvider store={cvStore}>
 						<VirtualFeed
-							feedSize={$cvStore.length}
+							feedSize={feedEntries.length}
 							on:more={more}
 							{endOfFeed}
 							feedEndIcon="file-circle-xmark"
@@ -256,27 +184,38 @@
 						>
 							<div slot="feed-end-banner">
 								{#if data.query.type === 'Unread'}
-									<button class="secondary" on:click={onGotoRead}>
-										<Icon icon="envelope-circle-check" /> View Read
+									<button class="secondary" on:click={onGotoInbox}>
+										<Icon icon="envelope-circle-check" /> View Inbox
 									</button>
 								{/if}
 							</div>
 							<svelte:fragment let:index>
-								{@const content = $cvStore[index]}
-								{#if content.type === 'mention' || content.type === 'reply'}
-									<Comment contentView={content} postOP="" showPost postLocked={content.view.post.locked}>
-										<InboxReadButton {content} slot="actions-start" />
-									</Comment>
-								{:else if content.type === 'message'}
-									<PrivateMessage privateMessageView={content.view}>
-										<svelte:fragment slot="actions-start" let:toMe>
-											{#if toMe}
-												<InboxReadButton {content} />
-											{/if}
-										</svelte:fragment>
-									</PrivateMessage>
-								{/if}
-								{#if index + 1 < $cvStore.length}
+								{@const entry = feedEntries[index]}
+								{#key entry.key}
+									{#if entry.kind === 'milestone'}
+										<InboxMilestone
+											notification={entry.milestone}
+											on:open={(event) => openMilestone(event.detail)}
+											on:dismiss={(event) => removeNotification(event.detail)}
+										/>
+									{:else}
+										{@const content = entry.content}
+										{#if content.type === 'mention' || content.type === 'reply'}
+											<Comment contentView={content} postOP="" showPost postLocked={content.view.post.locked}>
+												<InboxReadButton {content} slot="actions-start" />
+											</Comment>
+										{:else if content.type === 'message'}
+											<PrivateMessage privateMessageView={content.view}>
+												<svelte:fragment slot="actions-start" let:toMe>
+													{#if toMe}
+														<InboxReadButton {content} />
+													{/if}
+												</svelte:fragment>
+											</PrivateMessage>
+										{/if}
+									{/if}
+								{/key}
+								{#if index + 1 < feedEntries.length}
 									<hr class="w-100" />
 								{/if}
 							</svelte:fragment>
@@ -298,7 +237,9 @@
 	import PrivateMessage from '$lib/PrivateMessage.svelte';
 	import BusyButton from '$lib/BusyButton.svelte';
 	import ContentViewProvider from '$lib/ContentViewProvider.svelte';
+	import InboxMilestone from '$lib/InboxMilestone.svelte';
 	import InboxReadButton from '$lib/InboxReadButton.svelte';
+	import { inboxContentEntry, mergeInboxFeed } from '$lib/inbox-feed';
 	import type { PageData } from './$types';
 	import { getAppContext } from '$lib/app-context';
 	import Title from '$lib/Title.svelte';
@@ -306,13 +247,15 @@
 	import FeedNav from '$lib/FeedNav.svelte';
 	import { feedLoader } from '$lib/post-loader';
 	import type { CommentSortType } from 'lemmy-js-client';
-	import { createStatefulAction, navigateOnChange, parseDate, toRelativeTime } from '$lib/utils';
+	import { createStatefulAction, navigateOnChange, parseDate } from '$lib/utils';
 	import { invalidateAll, goto } from '$app/navigation';
 	import {
 		notificationList,
 		isMilestoneNotification,
 		milestoneNotificationMatchesAccount,
 		markNotificationRead,
+		markAllNotificationsRead,
+		notificationAccountScope,
 		removeNotification,
 		normalizeNotificationUrl,
 		type AppNotification
@@ -338,12 +281,16 @@
 
 	const cvStore = createContentViewStore();
 
-	// "Upvotes" listing: milestone history from the local notification list
-	// instead of the Lemmy inbox API
+	// Local milestone history is shown on its own and merged into listing "All".
 	$: upvotesMode = data.query.listing === 'Upvotes';
 	$: milestoneEntries = $notificationList.filter(
 		(n) => isMilestoneNotification(n) && milestoneNotificationMatchesAccount(n, $profile.instance, $profile.username)
 	);
+	$: unreadMilestoneCount = milestoneEntries.filter((entry) => !entry.read).length;
+	$: feedEntries =
+		data.query.listing === 'All'
+			? mergeInboxFeed($cvStore, milestoneEntries, data.query.sort, data.query.type === 'Unread')
+			: $cvStore.map(inboxContentEntry);
 
 	function openMilestone(n: AppNotification) {
 		markNotificationRead(n.id);
@@ -372,11 +319,10 @@
 	}
 
 	$: markAllReadState = createStatefulAction(async () => {
-		if (!jwt) {
-			return;
+		if (jwt) {
+			await client.markAllAsRead();
 		}
-
-		await client.markAllAsRead();
+		markAllNotificationsRead(notificationAccountScope($profile.instance, $profile.username));
 		invalidateAll();
 		checkUnread();
 	});
@@ -401,7 +347,7 @@
 		formEl.dispatchEvent(new Event('change', { bubbles: true }));
 	}
 
-	async function onGotoRead() {
+	async function onGotoInbox() {
 		await selectType('All');
 	}
 
