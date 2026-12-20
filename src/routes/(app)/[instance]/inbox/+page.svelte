@@ -123,15 +123,13 @@
 					<input type="hidden" name="type" value={queryType} />
 					<div class="inbox-actions" role="group" aria-label="Message status">
 						{#each InboxTypes as opt}
-							<button
-								type="button"
-								class="button secondary"
+							<FilterButton
 								data-inbox-type={opt.value}
-								aria-pressed={queryType === opt.value}
+								selected={queryType === opt.value}
 								on:click={() => selectType(opt.value)}
 							>
 								{opt.label}
-							</button>
+							</FilterButton>
 						{/each}
 					</div>
 					<div class="inbox-sort-actions">
@@ -236,6 +234,7 @@
 	import Comment from '$lib/comments/Comment.svelte';
 	import PrivateMessage from '$lib/PrivateMessage.svelte';
 	import BusyButton from '$lib/BusyButton.svelte';
+	import FilterButton from '$lib/FilterButton.svelte';
 	import ContentViewProvider from '$lib/ContentViewProvider.svelte';
 	import InboxMilestone from '$lib/InboxMilestone.svelte';
 	import InboxReadButton from '$lib/InboxReadButton.svelte';

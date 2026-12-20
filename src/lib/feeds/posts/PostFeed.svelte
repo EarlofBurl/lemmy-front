@@ -39,10 +39,6 @@
 		flex-wrap: wrap;
 		gap: 0.25rem;
 		min-width: 0;
-
-		.button {
-			white-space: nowrap;
-		}
 	}
 	.toolbar-layout {
 		grid-column: 3;
@@ -87,16 +83,14 @@
 					{#if listingOptions}
 						<div class="listing-buttons" role="group" aria-label="Listing">
 							{#each listingOptions as opt}
-								<button
-									type="button"
-									class="button secondary"
+								<FilterButton
 									data-listing={opt.value}
 									disabled={opt.disabled}
-									aria-pressed={selectedListing === opt.value}
+									selected={selectedListing === opt.value}
 									on:click={() => selectListing(opt.value)}
 								>
 									{opt.label}
-								</button>
+								</FilterButton>
 							{/each}
 						</div>
 					{/if}
@@ -181,6 +175,7 @@
 	import { Stack, Select } from 'sheodox-ui';
 	import { tick } from 'svelte';
 	import FeedNav from '$lib/FeedNav.svelte';
+	import FilterButton from '$lib/FilterButton.svelte';
 	import {
 		NormalFeedTypeOptions,
 		type FeedType,
