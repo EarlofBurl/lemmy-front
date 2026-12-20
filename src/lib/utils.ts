@@ -282,19 +282,22 @@ export function navigateOnChange(el: HTMLFormElement) {
 	};
 }
 
-export function isInteractiveElementBetween(container: HTMLElement, eventTarget: HTMLElement) {
+export function isInteractiveElementBetween(container: HTMLElement, eventTarget: HTMLElement, includeContainer = true) {
+	if (typeof eventTarget.closest !== 'function') {
+		return false;
+	}
 	// Check if there's an element matching a selector somewhere between
 	// 'el' (our container) and the 'clicked' element. Necessary because
 	// if you click on a 'span' within an 'a', we need ignore this event,
 	// because it'll be handled by that 'a' (or button).
 	function within(selector: string) {
 		const closestEl = eventTarget.closest(selector);
-		return closestEl && container.contains(closestEl);
+		return closestEl && container.contains(closestEl) && (includeContainer || closestEl !== container);
 	}
 
 	// if they clicked something inside of an interactive element, let that
 	// element handle it instead
-	return within('button') || within('a');
+	return within('button') || within('a') || within('[role="button"]') || within('summary');
 }
 
 export function toRelativeTime(isoDate: string) {
@@ -329,12 +332,13 @@ export function weakOnClick(el: HTMLElement, opts: { onClick: () => unknown; ena
 
 	const enabled = opts.enabled ?? true;
 
-	function callbackIfContained(target: HTMLElement) {
-		if (!enabled || isInteractiveElementBetween(el, target)) {
-			return;
+	function callbackIfContained(target: HTMLElement): boolean {
+		if (!enabled || isInteractiveElementBetween(el, target, false)) {
+			return false;
 		}
 
 		opts.onClick();
+		return true;
 	}
 
 	function onContainerClick(e: MouseEvent) {
@@ -342,10 +346,12 @@ export function weakOnClick(el: HTMLElement, opts: { onClick: () => unknown; ena
 	}
 
 	function onContainerKeyDown(e: KeyboardEvent) {
-		if (e.key !== 'Enter' || isElementEditable(e.target as HTMLElement)) {
+		if (e.defaultPrevented || e.key !== 'Enter' || isElementEditable(e.target as HTMLElement)) {
 			return;
 		}
-		callbackIfContained(e.target as HTMLElement);
+		if (callbackIfContained(e.target as HTMLElement)) {
+			e.preventDefault();
+		}
 	}
 
 	el.addEventListener('click', onContainerClick);
@@ -363,10 +369,15 @@ export function weakOnClick(el: HTMLElement, opts: { onClick: () => unknown; ena
 // need to not run their hotkey handlers if the element they're fired from
 // is editable text, otherwise every time you type a `j` in a comment it'd
 // try and scroll you to the next comment
-export function isElementEditable(el: HTMLElement) {
-	const nodeName = el.nodeName.toLowerCase();
+export function isElementEditable(el: HTMLElement | null | undefined) {
+	if (!el) {
+		return false;
+	}
+	const nodeName = typeof el.nodeName === 'string' ? el.nodeName.toLowerCase() : '';
+	const closestContentEditable =
+		typeof el.closest === 'function' && !!el.closest('[contenteditable]:not([contenteditable="false"])');
 
-	return ['input', 'textarea', 'select'].includes(nodeName);
+	return ['input', 'textarea', 'select'].includes(nodeName) || el.isContentEditable === true || closestContentEditable;
 }
 
 export function submitOnHardEnter(formEl: HTMLFormElement) {
@@ -391,7 +402,8 @@ export function submitOnHardEnter(formEl: HTMLFormElement) {
 	formEl.addEventListener('keydown', onKeydown);
 	return {
 		destroy: () => {
-			formEl.addEventListener('keydown', onKeydown);
+			formEl.removeEventListener('keydown', onKeydown);
+			submitEl.remove();
 		}
 	};
 }

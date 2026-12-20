@@ -70,6 +70,7 @@
 	<FeedPostLayoutSettings />
 	<FeedLayoutSettings />
 	<CommentDefaultSortSettings />
+	<HotkeySettings />
 </Stack>
 
 <script lang="ts">
@@ -81,6 +82,7 @@
 	import ThemeSettings from './ThemeSettings.svelte';
 	import ThemeSlider from './ThemeSlider.svelte';
 	import CommentDefaultSortSettings from './CommentDefaultSortSettings.svelte';
+	import HotkeySettings from './HotkeySettings.svelte';
 	import { getAppContext } from '$lib/app-context';
 	import { isTauri } from '$lib/tauri';
 	import { requestNotificationPermission, sendNotification, addNotification } from '$lib/notifications';

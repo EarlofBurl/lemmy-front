@@ -1,4 +1,8 @@
 <style lang="scss">
+	.keyboard-selected {
+		outline: 2px solid var(--sx-input-focus-color);
+		outline-offset: -2px;
+	}
 	/* Keep the filter/sort bar visible while scrolling the feed. The virtual
 		feed root carries the full scroll height so this sticky element never
 		runs out of parent height when more posts are loaded. */
@@ -47,6 +51,10 @@
 		grid-column: 3;
 		grid-row: 1;
 		justify-self: end;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 0.5rem;
 	}
 	@media (max-width: 700px) {
 		.toolbar.top-feed,
@@ -151,6 +159,7 @@
 				{/if}
 			</form>
 			<div class="toolbar-layout">
+				<NsfwBlurToggle />
 				<MiniPostLayoutSelector />
 			</div>
 		</div>
@@ -176,6 +185,7 @@
 						{#if contentView.type === 'post'}
 							<div
 								use:markReadOnScroll={{ postView: contentView.view, store: cvStore, enabled: $markReadOnScrollSetting }}
+								class:keyboard-selected={selectedIndex === index}
 							>
 								<PostLayout
 									postView={contentView.view}
@@ -184,12 +194,18 @@
 									on:expand-content={onPostExpandContent}
 									expandPostContent={postsWithInlineExpandedContent.has(contentView.view.post.id)}
 									{lastOfList}
-									bind:api={postLayoutAPIs[index]}
+									bind:api={feedItemAPIs[index]}
 								/>
 							</div>
 						{:else if contentView.type === 'comment'}
-							<CommentLayout {lastOfList}>
-								<Comment {contentView} showPost postOP="" postLocked={contentView.view.post.locked} />
+							<CommentLayout {lastOfList} keyboardSelected={selectedIndex === index}>
+								<Comment
+									{contentView}
+									showPost
+									postOP=""
+									postLocked={contentView.view.post.locked}
+									bind:api={feedItemAPIs[index]}
+								/>
 							</CommentLayout>
 						{/if}
 					</svelte:fragment>
@@ -215,6 +231,7 @@
 	} from '$lib/feed-filters';
 	import VirtualFeed from '$lib/VirtualFeed.svelte';
 	import MiniPostLayoutSelector from './MiniPostLayoutSelector.svelte';
+	import NsfwBlurToggle from './NsfwBlurToggle.svelte';
 	import Comment from '$lib/comments/Comment.svelte';
 	import { getContentViewStore } from '$lib/content-views';
 	import { navigateOnChange } from '$lib/utils';
@@ -224,6 +241,7 @@
 	import CommentLayout from './CommentLayout.svelte';
 	import type { VirtualFeedAPI } from '$lib/virtual-feed';
 	import type { PostLayoutAPI } from './post-utils';
+	import type { CommentAPI } from '$lib/comments/comment-utils';
 	import { markReadOnScroll } from './scroll-read';
 	import { getSoftwareProfile, normalizeHost, softwareProfiles } from '$lib/piefed/software';
 
@@ -248,8 +266,9 @@
 	// forward up a couple things from the VirtualFeed, so PostsPage can handle hotkeys
 	export let viewportTopIndex: number;
 	export let virtualFeedApi: VirtualFeedAPI;
-	// all APIs for each post, export back up!
-	export let postLayoutAPIs: PostLayoutAPI[];
+	export let selectedIndex: number | null = null;
+	// APIs for each post or comment, exported back up for keyboard actions
+	export let feedItemAPIs: (PostLayoutAPI | CommentAPI | undefined)[] = [];
 
 	// cach which posts are expanded, so when they go out of the viewport,
 	// we can restore the expanded state, and keep a consistent height if scroll back to

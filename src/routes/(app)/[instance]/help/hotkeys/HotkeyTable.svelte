@@ -3,8 +3,8 @@
 	<thead>
 		<tr>
 			<th>Key</th>
-			<th>Action</th><th> </th></tr
-		>
+			<th>Action</th>
+		</tr>
 	</thead>
 	<tbody>
 		{#each hotkeys as hk}

@@ -29,6 +29,7 @@
 	import PostBody from './PostBody.svelte';
 	import { getSettingsContext } from '$lib/settings-context';
 	import { makePostAssertions } from '../post-utils';
+	import { isElementEditable, isInteractiveElementBetween } from '$lib/utils';
 
 	export let mode: 'show' | 'list' = 'list';
 	export let postView: PostView;
@@ -48,7 +49,11 @@
 	}
 
 	function onBodyPreviewKeydown(e: KeyboardEvent) {
-		if (e.key !== 'Enter' && e.key !== ' ') {
+		if (e.defaultPrevented || (e.key !== 'Enter' && e.key !== ' ')) {
+			return;
+		}
+		const target = e.target as HTMLElement;
+		if (isElementEditable(target) || isInteractiveElementBetween(e.currentTarget as HTMLElement, target, false)) {
 			return;
 		}
 		e.preventDefault();

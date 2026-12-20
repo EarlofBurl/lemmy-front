@@ -23,6 +23,10 @@
 	.search-match {
 		background: var(--sx-yellow-transparent-faint);
 	}
+	.keyboard-selected {
+		outline: 2px solid var(--sx-input-focus-color);
+		outline-offset: -2px;
+	}
 </style>
 
 <Stack gap={0}>
@@ -50,6 +54,7 @@
 						class:nested={depth > 0}
 						class:last-of-depth={depth > 0 && depth !== commentTree[index + 1]?.depth}
 						class:search-match={isSearchMatch}
+						class:keyboard-selected={selectedIndex === index}
 						style:margin-left="calc(var(--sx-spacing-{$screenDimensions.width < 800 ? 3 : 6}) * {depth})"
 					>
 						<Comment
@@ -113,6 +118,7 @@
 	export let expandLoadingIds: number[];
 	export let virtualFeedAPI: VirtualFeedAPI;
 	export let viewportTopIndex: number;
+	export let selectedIndex: number | null = null;
 	export let postLocked: boolean;
 	export let commentAPIs: CommentAPI[] = [];
 

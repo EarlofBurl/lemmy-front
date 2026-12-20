@@ -62,7 +62,7 @@
 	}
 </style>
 
-<article class="post pb-4" use:weakOnClick={{ onClick: dispatchOverlay, enabled: false }} bind:this={articleEl}>
+<article class="post pb-4">
 	<Stack dir="c" gap={2} cl="card post-preview-card">
 		{#if $postCardLayoutFrostedGlassBackground && postAssertions.imageSrc && !postView.post.nsfw}
 			<div class="background-glass" inert>
@@ -148,7 +148,7 @@
 	import { createEventDispatcher } from 'svelte';
 	import type { PostView } from 'lemmy-js-client';
 	import { makePostAssertions } from '../post-utils';
-	import { weakOnClick } from '$lib/utils';
+	import { isElementEditable, isInteractiveElementBetween } from '$lib/utils';
 	import PostBody from './PostBody.svelte';
 	import PostEmbed from '../PostEmbed.svelte';
 	import { getSettingsContext } from '$lib/settings-context';
@@ -172,7 +172,11 @@
 	}
 
 	function onBodyPreviewKeydown(e: KeyboardEvent) {
-		if (e.key !== 'Enter' && e.key !== ' ') {
+		if (e.defaultPrevented || (e.key !== 'Enter' && e.key !== ' ')) {
+			return;
+		}
+		const target = e.target as HTMLElement;
+		if (isElementEditable(target) || isInteractiveElementBetween(e.currentTarget as HTMLElement, target, false)) {
 			return;
 		}
 		e.preventDefault();
@@ -182,8 +186,6 @@
 	export let postView: PostView;
 	export let supportsOverlay = true;
 	export let mode: 'show' | 'list' = 'list';
-
-	let articleEl: HTMLElement;
 
 	const { postCardLayoutLeftAlignedButtons, postCardLayoutFrostedGlassBackground } = getSettingsContext();
 

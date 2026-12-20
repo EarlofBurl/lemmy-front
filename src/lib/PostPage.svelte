@@ -32,7 +32,15 @@
 <div class="f-row post-page-root" class:centered on:keydown={onPostPageKeydown}>
 	<!-- need tabindex to allow focusing with keyboard to scroll  -->
 	<!-- svelte-ignore a11y-no-noninteractive-tabindex -->
-	<div class="page-column page-column-post virtual-feed-scroll-container f-1" tabindex={0} use:focus>
+	<div
+		class="page-column page-column-post virtual-feed-scroll-container f-1"
+		tabindex={0}
+		use:focus
+		bind:this={postColumnEl}
+		on:wheel={clearCommentSelection}
+		on:pointerdown={clearCommentSelection}
+		on:touchstart={clearCommentSelection}
+	>
 		<section class="f-column p-2 f-1 post">
 			{#if closeable}
 				<button on:click={dispatchClose} class="tertiary m-2"><Icon icon="times" /> Close Post</button>
@@ -140,6 +148,7 @@
 					expandLoadingIds={Array.from(commentExpandLoadingIds)}
 					bind:virtualFeedAPI
 					bind:viewportTopIndex={commentViewportTopIndex}
+					selectedIndex={selectedCommentIndex}
 					searchMatchIds={commentSearchMatchIds}
 					postLocked={postView.post.locked}
 					bind:commentAPIs
@@ -181,6 +190,7 @@
 		type ActionFn,
 		localStorageBackedStore,
 		isElementEditable,
+		isInteractiveElementBetween,
 		submitOnHardEnter
 	} from './utils';
 	import { getSettingsContext } from './settings-context';
@@ -195,7 +205,14 @@
 	} from './content-views';
 	import ContentViewProvider from './ContentViewProvider.svelte';
 	import { profile, instance } from './profiles/profiles';
-	import type { VirtualFeedAPI } from './virtual-feed';
+	import {
+		ensureSelectionIndex,
+		isNativeScrollKey,
+		nextSelectionIndex,
+		normalizeSelectionIndex,
+		type VirtualFeedAPI
+	} from './virtual-feed';
+	import { findHotkeyAction } from './hotkeys';
 	import {
 		getReplyCommentIds,
 		isCommentPathCollapsed,
@@ -222,12 +239,13 @@
 	export let crossPosts: PostView[] | null = null;
 
 	const showNewCommentComposer = localStorageBackedStore('show-new-comment-composer', true);
-	const { nsfwImageHandling, commentDefaultSort, markReadOnOpen } = getSettingsContext();
+	const { nsfwImageHandling, commentDefaultSort, markReadOnOpen, navigationHotkeys } = getSettingsContext();
 	const { screenDimensions } = getAppContext();
 
 	let commentAPIs: CommentAPI[] | undefined;
 	let postLayoutApi: PostLayoutAPI | undefined;
 	let commentsAnchor: HTMLElement;
+	let postColumnEl: HTMLElement;
 	let commentsMounted = false;
 	let lastHandledCommentsScrollRequest = -1;
 
@@ -262,7 +280,8 @@
 		endOfCommentsFeed = false,
 		virtualFeedAPI: VirtualFeedAPI,
 		// the index of the comment at the top of the viewport, used for navigating between comments
-		commentViewportTopIndex: number;
+		commentViewportTopIndex: number,
+		selectedCommentIndex: number | null = null;
 
 	$: viewingSingleCommentThread = rootCommentId !== null;
 	$: rootComment = viewingSingleCommentThread
@@ -285,24 +304,27 @@
 	$: canScrollPrevResult = commentSearchResultIndex > 0;
 
 	function onCommentSearchIndexChange(inc: number) {
+		if (commentSearchMatchIds.length === 0) {
+			commentSearchResultIndex = -1;
+			return;
+		}
 		commentSearchResultIndex = Math.max(0, Math.min(commentSearchMatchIds.length - 1, commentSearchResultIndex + inc));
 		const index = commentTree.findIndex((x) => {
 			return x.cv.comment.id === commentSearchMatchIds[commentSearchResultIndex];
 		});
 
 		if (index !== -1) {
-			virtualFeedAPI.scrollToIndex(index);
+			selectCommentIndex(index);
 		}
 	}
 
 	function searchComments(commentTree: CommentBranch[], searchText: string) {
+		commentSearchResultIndex = -1;
 		if (!searchText) {
-			commentTree = commentTree;
 			commentSearchMatchIds = [];
 			return;
 		}
-		searchText = searchText.toLowerCase();
-		commentSearchResultIndex = -1;
+		const query = searchText.toLowerCase();
 
 		commentSearchMatchIds = commentTree
 			.filter((cb) => {
@@ -311,7 +333,7 @@
 				if (comment.deleted || comment.removed) {
 					return false;
 				}
-				return cb.cv.comment.content.toLowerCase().includes(searchText);
+				return cb.cv.comment.content.toLowerCase().includes(query);
 			})
 			.map((cb) => cb.cv.comment.id);
 	}
@@ -360,6 +382,7 @@
 
 	$: rootPath = getRootPath(rootCommentId);
 	$: commentTree = buildCommentTree(rootPath, commentViews, 0, new Set(collapsedComments));
+	$: selectedCommentIndex = normalizeSelectionIndex(selectedCommentIndex, commentTree.length);
 
 	function buildCommentTree(
 		path: string,
@@ -395,10 +418,11 @@
 		return false;
 	}
 
-	$: canScrollPrev = hasOncomingTopLevelComment(commentViewportTopIndex, commentTree?.length, -1);
+	$: navigationCommentIndex = selectedCommentIndex ?? commentViewportTopIndex;
+	$: canScrollPrev = hasOncomingTopLevelComment(navigationCommentIndex, commentTree?.length, -1);
 	// TODO this isn't quite right, if the last comment is visible on the page but not at the top of the
 	// virtual feed it'll think there's still a comment you can 'next' to
-	$: canScrollNext = hasOncomingTopLevelComment(commentViewportTopIndex, commentTree?.length, 1);
+	$: canScrollNext = hasOncomingTopLevelComment(navigationCommentIndex, commentTree?.length, 1);
 
 	$: newCommentState = createStatefulForm(newCommentForm, onSubmitNewComment);
 
@@ -408,6 +432,8 @@
 		// only invalidate old comments if the post ID is different
 		if (postView.post.id !== postIdOfLoadedComments) {
 			postIdOfLoadedComments = postView.post.id;
+			selectedCommentIndex = null;
+			commentSearchResultIndex = -1;
 			reloadComments();
 		}
 	}
@@ -418,6 +444,8 @@
 		if (initialCommentViews.length) {
 			return;
 		}
+		selectedCommentIndex = null;
+		commentSearchResultIndex = -1;
 		// start over if sorting changes
 		commentsPageNum = 1;
 		loadedCommentIds.clear();
@@ -426,37 +454,63 @@
 		loadNextCommentPage();
 	}
 
+	function clearCommentSelection() {
+		selectedCommentIndex = null;
+	}
+
+	function ensureCommentSelection(): number | null {
+		selectedCommentIndex = ensureSelectionIndex(
+			selectedCommentIndex,
+			commentViewportTopIndex ?? -1,
+			commentTree.length
+		);
+		return selectedCommentIndex;
+	}
+
+	function selectCommentIndex(index: number | null) {
+		selectedCommentIndex = normalizeSelectionIndex(index, commentTree.length);
+		if (selectedCommentIndex === null) {
+			return;
+		}
+		postColumnEl?.focus({ preventScroll: true });
+		virtualFeedAPI?.scrollToIndex(selectedCommentIndex);
+	}
+
+	function moveCommentSelection(delta: number) {
+		selectCommentIndex(
+			nextSelectionIndex(selectedCommentIndex, commentViewportTopIndex ?? -1, delta, commentTree.length)
+		);
+	}
+
 	function onScrollPrevious() {
-		virtualFeedAPI.scrollToIndex(commentViewportTopIndex - 1);
+		moveCommentSelection(-1);
 	}
 
 	function onScrollNext() {
-		virtualFeedAPI.scrollToIndex(commentViewportTopIndex + 1);
+		moveCommentSelection(1);
 	}
 
 	function onScrollPreviousTopLevel() {
+		const baseIndex = selectedCommentIndex ?? commentViewportTopIndex ?? -1;
 		let previousIndex = -1;
 
-		for (let i = commentViewportTopIndex - 1; i >= 0; i--) {
+		for (let i = baseIndex - 1; i >= 0; i--) {
 			if (commentTree[i].depth === 0) {
 				previousIndex = i;
 				break;
 			}
 		}
 
-		if (previousIndex >= 0) {
-			virtualFeedAPI.scrollToIndex(previousIndex);
-		}
+		selectCommentIndex(previousIndex >= 0 ? previousIndex : ensureCommentSelection());
 	}
 
 	function onScrollNextTopLevel() {
+		const baseIndex = selectedCommentIndex ?? commentViewportTopIndex ?? -1;
 		const nextIndex = commentTree.findIndex((cb, i) => {
-			return cb.depth === 0 && i > commentViewportTopIndex;
+			return cb.depth === 0 && i > baseIndex;
 		});
 
-		if (nextIndex >= 0) {
-			virtualFeedAPI.scrollToIndex(nextIndex);
-		}
+		selectCommentIndex(nextIndex >= 0 ? nextIndex : ensureCommentSelection());
 	}
 
 	const onSubmitNewComment: ActionFn = async (body) => {
@@ -640,43 +694,77 @@
 		}
 	});
 
+	function runSelectedCommentAction(action: 'upvoteItem' | 'downvoteItem' | 'saveItem') {
+		const index = ensureCommentSelection();
+		const api = index === null ? undefined : commentAPIs?.[index];
+		postColumnEl?.focus({ preventScroll: true });
+		if (action === 'upvoteItem') {
+			void api?.upvote();
+		} else if (action === 'downvoteItem') {
+			void api?.downvote();
+		} else {
+			void api?.save();
+		}
+	}
+
 	function onPostPageKeydown(e: KeyboardEvent) {
-		// don't handle keys if in an editable element
-		if (isElementEditable(e.target as HTMLElement)) {
+		if (e.defaultPrevented || isElementEditable(e.target as HTMLElement)) {
+			return;
+		}
+		const action = findHotkeyAction($navigationHotkeys, 'post', e);
+		if (!action) {
+			if (isNativeScrollKey(e.key)) {
+				clearCommentSelection();
+			}
+			return;
+		}
+		if (action === 'closePost' && !closeable) {
+			return;
+		}
+		// Do not steal Enter/Space from a focused link, button, or role=button element.
+		if ((e.key === 'Enter' || e.key === ' ') && isInteractiveElementBetween(postColumnEl, e.target as HTMLElement)) {
 			return;
 		}
 
-		const key = e.key.toLowerCase(),
-			topCommentApi = commentAPIs && commentAPIs[commentViewportTopIndex];
-
-		// escape closes the post
-		if (key === 'escape') {
-			// TODO make this also check for pending replies
-			if (!newCommentText || confirm('You have an unsubmitted comment, are you sure you want to close the post?')) {
-				dispatchClose();
-			}
-		}
-		// j and k go to the next/prev comment, but
-		// if shift is held it'll do the next/prev top level comment or
-		// search result if searching
-		else if (key === 'j') {
-			if (e.shiftKey) {
-				searchText ? onCommentSearchIndexChange(1) : onScrollNextTopLevel();
-			} else {
+		e.preventDefault();
+		switch (action) {
+			case 'nextItem':
 				onScrollNext();
-			}
-		} else if (key === 'k') {
-			if (e.shiftKey) {
-				searchText ? onCommentSearchIndexChange(-1) : onScrollPreviousTopLevel();
-			} else {
+				break;
+			case 'previousItem':
 				onScrollPrevious();
-			}
-		} else if (key === 'a') {
-			e.shiftKey ? postLayoutApi?.upvote() : topCommentApi?.upvote();
-		} else if (key === 'z') {
-			e.shiftKey ? postLayoutApi?.downvote() : topCommentApi?.downvote();
-		} else if (key === 's') {
-			e.shiftKey ? postLayoutApi?.save() : topCommentApi?.save();
+				break;
+			case 'nextTopLevel':
+				searchText ? onCommentSearchIndexChange(1) : onScrollNextTopLevel();
+				break;
+			case 'previousTopLevel':
+				searchText ? onCommentSearchIndexChange(-1) : onScrollPreviousTopLevel();
+				break;
+			case 'closePost':
+				// TODO make this also check for pending replies
+				if (!newCommentText || confirm('You have an unsubmitted comment, are you sure you want to close the post?')) {
+					dispatchClose();
+				}
+				break;
+			case 'upvoteItem':
+			case 'downvoteItem':
+			case 'saveItem':
+				runSelectedCommentAction(action);
+				break;
+			case 'upvotePost':
+				postColumnEl?.focus({ preventScroll: true });
+				void postLayoutApi?.upvote();
+				break;
+			case 'downvotePost':
+				postColumnEl?.focus({ preventScroll: true });
+				void postLayoutApi?.downvote();
+				break;
+			case 'savePost':
+				postColumnEl?.focus({ preventScroll: true });
+				void postLayoutApi?.save();
+				break;
+			default:
+				break;
 		}
 	}
 </script>

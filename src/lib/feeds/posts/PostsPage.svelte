@@ -48,6 +48,9 @@
 				use:focus
 				bind:this={feedColumnEl}
 				on:keydown={onFeedKeydown}
+				on:wheel={clearSelection}
+				on:pointerdown={clearSelection}
+				on:touchstart={clearSelection}
 			>
 				<ContentViewProvider store={cvHeaderStore}>
 					{#each $cvHeaderStore as contentView}
@@ -61,7 +64,7 @@
 				<PostFeed
 					{feedType}
 					on:more
-					on:refresh
+					on:refresh={onFeedRefresh}
 					on:overlay={onOverlay}
 					on:overlay-comments={onOverlayComments}
 					{endOfFeed}
@@ -73,7 +76,8 @@
 					{loadingContentFailed}
 					bind:viewportTopIndex
 					bind:virtualFeedApi
-					bind:postLayoutAPIs
+					bind:feedItemAPIs
+					{selectedIndex}
 				/>
 			</div>
 			{#if feedAdjacentPostView?.type === 'post' && $feedLayout === 'COLUMNS'}
@@ -117,7 +121,7 @@
 <script lang="ts">
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/stores';
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
 	import { derived } from 'svelte/store';
 	import { getSavedFeedScroll, saveFeedScroll } from '$lib/feed-cache';
 	import { Stack, focus } from 'sheodox-ui';
@@ -141,10 +145,18 @@
 	} from '$lib/content-views';
 	import ContentViewProvider from '$lib/ContentViewProvider.svelte';
 	import { profile } from '$lib/profiles/profiles';
-	import type { VirtualFeedAPI } from '$lib/virtual-feed';
+	import {
+		ensureSelectionIndex,
+		isNativeScrollKey,
+		nextSelectionIndex,
+		normalizeSelectionIndex,
+		type VirtualFeedAPI
+	} from '$lib/virtual-feed';
 	import { isElementEditable, isInteractiveElementBetween } from '$lib/utils';
 	import type { PostLayoutAPI } from './post-utils';
+	import type { CommentAPI } from '$lib/comments/comment-utils';
 	import { getPostPath, nameAtInstance } from '$lib/nav-utils';
+	import { findHotkeyAction } from '$lib/hotkeys';
 
 	export let feedType: FeedType;
 	export let loadingContent: boolean;
@@ -157,9 +169,10 @@
 	export let selectedListing: string; // default 'local';
 	export let selectedSort: string; // default 'Hot';
 
-	const { sidebarVisible, feedLayout: feedLayoutSetting } = getSettingsContext();
+	const { sidebarVisible, feedLayout: feedLayoutSetting, navigationHotkeys } = getSettingsContext();
 
 	const cvStore = getContentViewStore();
+	const dispatch = createEventDispatcher<{ refresh: void }>();
 
 	const cvHeaderStore = createContentViewStore();
 	cvHeaderStore.clear();
@@ -168,31 +181,87 @@
 	let feedColumnEl: HTMLElement;
 	// PostFeed's VirtualFeed api and viewport top, needed to handle hotkeys
 	let viewportTopIndex: number, virtualFeedApi: VirtualFeedAPI;
-	let postLayoutAPIs: PostLayoutAPI[] = [];
+	let feedItemAPIs: (PostLayoutAPI | CommentAPI | undefined)[] = [];
+	let selectedIndex: number | null = null;
+
+	$: selectedIndex = normalizeSelectionIndex(selectedIndex, $cvStore.length);
+
+	function clearSelection() {
+		selectedIndex = null;
+	}
+
+	function onFeedRefresh() {
+		clearSelection();
+		dispatch('refresh');
+	}
+
+	function ensureSelection(): number | null {
+		selectedIndex = ensureSelectionIndex(selectedIndex, viewportTopIndex ?? -1, $cvStore.length);
+		return selectedIndex;
+	}
+
+	function moveSelection(delta: number) {
+		const nextIndex = nextSelectionIndex(selectedIndex, viewportTopIndex ?? -1, delta, $cvStore.length);
+		if (nextIndex === null) {
+			return;
+		}
+		selectedIndex = nextIndex;
+		feedColumnEl?.focus({ preventScroll: true });
+		virtualFeedApi?.scrollToIndex(nextIndex);
+	}
+
+	function runFeedItemAction(action: 'upvoteItem' | 'downvoteItem' | 'saveItem') {
+		const index = ensureSelection();
+		const api = index === null ? undefined : feedItemAPIs[index];
+		feedColumnEl?.focus({ preventScroll: true });
+		if (action === 'upvoteItem') {
+			void api?.upvote();
+		} else if (action === 'downvoteItem') {
+			void api?.downvote();
+		} else {
+			void api?.save();
+		}
+	}
 
 	function onFeedKeydown(e: KeyboardEvent) {
-		if (isElementEditable(e.target as HTMLElement)) {
+		if (e.defaultPrevented || isElementEditable(e.target as HTMLElement)) {
+			return;
+		}
+		const action = findHotkeyAction($navigationHotkeys, 'feed', e);
+		if (!action) {
+			if (isNativeScrollKey(e.key)) {
+				clearSelection();
+			}
+			return;
+		}
+		// Let focused links, buttons, and role=button elements handle their own activation keys.
+		if ((e.key === 'Enter' || e.key === ' ') && isInteractiveElementBetween(feedColumnEl, e.target as HTMLElement)) {
 			return;
 		}
 
-		const viewportTopPostAPI = postLayoutAPIs[viewportTopIndex];
-		const key = e.key.toLowerCase();
-
-		if (key === 'j') {
-			virtualFeedApi.scrollToIndex(viewportTopIndex + 1);
-		} else if (key === 'k') {
-			virtualFeedApi.scrollToIndex(viewportTopIndex - 1);
-		} else if (key === 'enter' && !isInteractiveElementBetween(feedColumnEl, e.target as HTMLElement)) {
-			const post = $cvStore[viewportTopIndex];
-			if (post?.type === 'post') {
-				openPostAdjacent(post.id);
+		e.preventDefault();
+		switch (action) {
+			case 'nextItem':
+				moveSelection(1);
+				break;
+			case 'previousItem':
+				moveSelection(-1);
+				break;
+			case 'openPost': {
+				const index = ensureSelection();
+				const post = index === null ? undefined : $cvStore[index];
+				if (post?.type === 'post') {
+					void openPostAdjacent(post.id);
+				}
+				break;
 			}
-		} else if (key === 'a' && viewportTopPostAPI) {
-			viewportTopPostAPI.upvote();
-		} else if (key === 'z' && viewportTopPostAPI) {
-			viewportTopPostAPI.downvote();
-		} else if (key === 's' && viewportTopPostAPI) {
-			viewportTopPostAPI.save();
+			case 'upvoteItem':
+			case 'downvoteItem':
+			case 'saveItem':
+				runFeedItemAction(action);
+				break;
+			default:
+				break;
 		}
 	}
 
@@ -255,6 +324,7 @@
 	}
 
 	afterNavigate(() => {
+		clearSelection();
 		if (feedAdjacentPostViewId !== null) {
 			closeOverlay();
 		}

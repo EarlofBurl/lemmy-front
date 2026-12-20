@@ -29,6 +29,7 @@ This fork was developed with AI assistance — the usage is declared per process
 - **Centered post overlay**: opening a post from the feed shows it as a centered overlay instead of a side column, so your attention doesn't bounce between columns.
 - **Comment tools**: "collapse all / expand all" in posts, a copy-link button on comments and a jump-to-parent action.
 - **Comment navigation**: the feed's comment button opens the post directly at its comments. "Collapse replies" collapses loaded replies while keeping top-level comments available.
+- **Configurable keyboard navigation**: the current post/comment is visibly highlighted during keyboard navigation. Feed and post hotkeys can be remapped in Settings using the characters produced by the active keyboard layout (including Neo2 layers), with context-aware conflict detection and a reset to defaults. Markdown editor, submit, and lightbox shortcuts remain separate.
 
 ### Posting
 
@@ -49,6 +50,7 @@ This fork was developed with AI assistance — the usage is declared per process
 ### Feeds
 
 - **Stable virtualized feeds**: inbox entries keep their measured height and scroll anchor when notifications arrive, entries are read or dismissed, or the order changes. Filter changes reset cleanly, and pagination does not duplicate or drop rows.
+- **NSFW quick blur**: a toolbar toggle left of the layout selector activates the existing NSFW blur mode; clicking it again hides media behind a Show NSFW button. Hide, Blur, and Show also remain available in Settings.
 - **Keyword filter**: hide posts matching keywords or regular expressions from your feeds (settings → feed filter), e.g. to mute topics you're not interested in.
 - **Block instance from the post menu**: a shortcut upstream is missing — block a post's home instance right from the feed. Blocks are stored by the Lemmy server for your account, so its posts and comments disappear everywhere, including in other clients like mobile apps. Already-loaded feed contents vanish instantly; Settings → Blocks manages the list (user and community blocks live there too).
 - **Copy link** button on posts (copies the post URL to the clipboard).

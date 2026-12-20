@@ -227,7 +227,7 @@
 	import IconButton from '../IconButton.svelte';
 	import IconLink from '../IconLink.svelte';
 	import CommentEditor from './CommentEditor.svelte';
-	import { createEventDispatcher } from 'svelte';
+	import { createEventDispatcher, onDestroy } from 'svelte';
 	import { getAppContext } from '../app-context';
 	import Spinner from '../Spinner.svelte';
 	import ParentComment from './ParentComment.svelte';
@@ -651,6 +651,9 @@
 		communityContext.getFullCommunity(contentView.view.community);
 	}
 
+	onDestroy(() => {
+		api = undefined;
+	});
 	$: api = {
 		upvote: () => $voteState.submit(contentView.view.my_vote === 1 ? 0 : 1),
 		downvote: () => $voteState.submit(contentView.view.my_vote === -1 ? 0 : -1),

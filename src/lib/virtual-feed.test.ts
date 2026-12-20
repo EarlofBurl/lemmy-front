@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
 	averageFeedHeight,
 	captureFeedAnchor,
+	ensureSelectionIndex,
 	findFeedIndexAtHeight,
+	isNativeScrollKey,
+	nextSelectionIndex,
+	normalizeSelectionIndex,
 	remapFeedHeights,
 	restoreFeedAnchor,
 	sumFeedHeights
@@ -155,5 +159,43 @@ describe('virtual feed keyed heights', () => {
 			top: 0
 		});
 		expect(sumFeedHeights(new Map(), 3)).toBe(300);
+	});
+});
+
+describe('keyboard selection', () => {
+	it('moves relative to the first visible item, including before the measured viewport', () => {
+		expect(nextSelectionIndex(null, -1, 0, 5)).toBe(0);
+		expect(nextSelectionIndex(null, -1, 1, 5)).toBe(0);
+		expect(nextSelectionIndex(null, 3, 1, 5)).toBe(4);
+		expect(nextSelectionIndex(null, 3, -1, 5)).toBe(2);
+	});
+
+	it('clamps at both boundaries and handles empty content', () => {
+		expect(nextSelectionIndex(0, 0, -1, 5)).toBe(0);
+		expect(nextSelectionIndex(4, 4, 1, 5)).toBe(4);
+		expect(nextSelectionIndex(null, -1, 1, 0)).toBeNull();
+		expect(normalizeSelectionIndex(4, 0)).toBeNull();
+		expect(normalizeSelectionIndex(null, 5)).toBeNull();
+	});
+
+	it('clamps an existing selection when content shrinks', () => {
+		expect(normalizeSelectionIndex(8, 3)).toBe(2);
+		expect(normalizeSelectionIndex(-2, 3)).toBe(0);
+		expect(normalizeSelectionIndex(1, 3)).toBe(1);
+	});
+
+	it('does not ensure an invisible action target above the container', () => {
+		expect(ensureSelectionIndex(null, -1, 5)).toBeNull();
+		expect(ensureSelectionIndex(null, 0, 5)).toBe(0);
+		expect(ensureSelectionIndex(2, -1, 5)).toBe(2);
+		expect(ensureSelectionIndex(null, 0, 0)).toBeNull();
+	});
+
+	it('identifies keys that natively scroll the focused container', () => {
+		for (const key of ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']) {
+			expect(isNativeScrollKey(key)).toBe(true);
+		}
+		expect(isNativeScrollKey('Enter')).toBe(false);
+		expect(isNativeScrollKey('j')).toBe(false);
 	});
 });

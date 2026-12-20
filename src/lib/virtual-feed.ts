@@ -148,3 +148,42 @@ export function restoreFeedAnchor(
 		top: sumFeedHeights(heights, keys.length, index) + anchor.offset
 	};
 }
+
+/** Clamp a keyboard selection after content changes without affecting feed scrolling. */
+export function normalizeSelectionIndex(selected: number | null, size: number): number | null {
+	if (selected === null || size <= 0) {
+		return null;
+	}
+	return Math.max(0, Math.min(selected, size - 1));
+}
+
+/**
+ * Move an independent keyboard selection relative to the first visible item
+ * until an item is selected; repeated presses at either boundary stay there.
+ */
+export function nextSelectionIndex(
+	selected: number | null,
+	viewportTopIndex: number,
+	delta: number,
+	size: number
+): number | null {
+	if (size <= 0) {
+		return null;
+	}
+	const base = selected ?? viewportTopIndex;
+	return Math.max(0, Math.min(base + delta, size - 1));
+}
+
+/** Action keys must not silently target item zero while above the container. */
+export function ensureSelectionIndex(selected: number | null, viewportTopIndex: number, size: number): number | null {
+	if (selected === null && viewportTopIndex < 0) {
+		return null;
+	}
+	return nextSelectionIndex(selected, viewportTopIndex, 0, size);
+}
+
+const NATIVE_SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+
+export function isNativeScrollKey(key: string): boolean {
+	return NATIVE_SCROLL_KEYS.has(key);
+}

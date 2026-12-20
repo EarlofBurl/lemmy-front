@@ -1,6 +1,7 @@
 import type { CommentSortType } from 'lemmy-js-client';
 import { getContext, setContext } from 'svelte';
 import { writable, type Writable } from 'svelte/store';
+import { defaultHotkeyMap, type HotkeyMap } from './hotkeys';
 
 export type NSFWImageHandling = 'HIDE' | 'SHOW' | 'BLUR';
 
@@ -17,6 +18,10 @@ export const NSFWHandlingOptions: { value: NSFWImageHandling; label: string; des
 	},
 	{ value: 'SHOW', label: 'Show', description: 'Always show NSFW images' }
 ];
+
+export function nextNsfwBlurSetting(current: NSFWImageHandling): NSFWImageHandling {
+	return current === 'BLUR' ? 'HIDE' : 'BLUR';
+}
 
 export type FeedLayout = 'AUTO' | 'OVERLAY' | 'COLUMNS' | 'REDIRECT';
 
@@ -116,6 +121,8 @@ export interface AlexandriteSettings {
 	notificationsEnabled: boolean;
 	// optional local upvote milestone history and in-app notifications
 	upvoteMilestoneNotifications: boolean;
+	// user-configurable feed/post navigation and voting keys
+	navigationHotkeys: HotkeyMap;
 }
 
 const probablyMobile = window.innerWidth < 800;
@@ -149,7 +156,8 @@ export const AlexandriteSettingsDefaults: AlexandriteSettings = {
 	cardWidth: 50,
 	fontScale: 100,
 	notificationsEnabled: true,
-	upvoteMilestoneNotifications: false
+	upvoteMilestoneNotifications: false,
+	navigationHotkeys: defaultHotkeyMap()
 };
 
 export type AlexandriteSettingsStores = {

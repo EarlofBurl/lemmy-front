@@ -415,6 +415,7 @@
 	import { profile, instance } from '$lib/profiles/profiles';
 	import { installFreezeDiagnostics, recordDiagnostic } from '$lib/freeze-diagnostics';
 	import { isTauri } from '$lib/tauri';
+	import { createHotkeyMapStore } from '$lib/hotkey-store';
 
 	export let data;
 
@@ -531,7 +532,8 @@
 		upvoteMilestoneNotifications = localStorageBackedStore(
 			'upvote-milestone-notifications',
 			AlexandriteSettingsDefaults.upvoteMilestoneNotifications
-		);
+		),
+		navigationHotkeys = createHotkeyMapStore();
 
 	$: syncUpvoteMilestoneOptIn($upvoteMilestoneNotifications);
 	let milestonesInitialized = false;
@@ -709,7 +711,8 @@
 		cardWidth,
 		fontScale,
 		notificationsEnabled,
-		upvoteMilestoneNotifications
+		upvoteMilestoneNotifications,
+		navigationHotkeys
 	});
 
 	// the base px values of sheodox-ui's font sizes, re-declared here scaled by

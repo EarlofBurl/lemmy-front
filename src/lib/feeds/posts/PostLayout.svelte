@@ -202,7 +202,7 @@
 	import { getModActionPending, getModContext } from '$lib/mod/mod-context';
 	import { getPostPath, nameAtInstance } from '$lib/nav-utils';
 	import PostVoteButtons from './PostVoteButtons.svelte';
-	import { createEventDispatcher } from 'svelte';
+	import { createEventDispatcher, onDestroy } from 'svelte';
 	import { hasImageExtension, type PostLayoutAPI } from './post-utils';
 	import { postReadState, setPostRead } from './scroll-read';
 	import PostCommentCount from './PostCommentCount.svelte';
@@ -638,6 +638,9 @@
 	}
 
 	// expose some methods to the post feed, so it can handle hotkeys
+	onDestroy(() => {
+		api = undefined;
+	});
 	$: api = {
 		// undo the vote if it's already that vote
 		upvote: () => $voteState.submit(postView.my_vote === 1 ? 0 : 1),

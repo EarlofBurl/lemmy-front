@@ -7,16 +7,22 @@
 	.card {
 		border: 1px solid var(--sx-gray-transparent);
 	}
+	.keyboard-selected {
+		outline: 2px solid var(--sx-input-focus-color);
+		outline-offset: -2px;
+	}
 </style>
 
 {#if $postPreviewLayout === 'CARD'}
-	<div class="container pb-4">
+	<div class="container pb-4" class:keyboard-selected={keyboardSelected}>
 		<div class="card comment-card p-2">
 			<slot />
 		</div>
 	</div>
 {:else}
-	<slot />
+	<div class:keyboard-selected={keyboardSelected}>
+		<slot />
+	</div>
 {/if}
 {#if !lastOfList && $postPreviewLayout !== 'CARD'}
 	<hr class="w-100" />
@@ -26,6 +32,7 @@
 	import { getSettingsContext } from '$lib/settings-context';
 
 	export let lastOfList: boolean;
+	export let keyboardSelected = false;
 
 	const { postPreviewLayout } = getSettingsContext();
 </script>
