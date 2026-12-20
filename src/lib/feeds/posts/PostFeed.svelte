@@ -15,12 +15,14 @@
 		flex-wrap: wrap;
 		background: var(--sx-gray-875);
 	}
-	.toolbar.top-feed {
+	.toolbar.top-feed,
+	.toolbar.user-feed {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 		flex-wrap: nowrap;
 	}
-	.top-feed-form {
+	.top-feed-form,
+	.user-feed-form {
 		display: contents;
 	}
 	.toolbar-sort {
@@ -29,7 +31,8 @@
 		justify-self: start;
 		min-width: 0;
 	}
-	.listing-buttons {
+	.listing-buttons,
+	.type-buttons {
 		grid-column: 2;
 		grid-row: 1;
 		justify-self: center;
@@ -46,7 +49,8 @@
 		justify-self: end;
 	}
 	@media (max-width: 700px) {
-		.toolbar.top-feed {
+		.toolbar.top-feed,
+		.toolbar.user-feed {
 			grid-template-columns: minmax(0, 1fr) auto;
 		}
 		.toolbar-sort {
@@ -57,7 +61,8 @@
 			grid-column: 2;
 			grid-row: 1;
 		}
-		.listing-buttons {
+		.listing-buttons,
+		.type-buttons {
 			grid-column: 1 / -1;
 			grid-row: 2;
 			justify-self: center;
@@ -67,9 +72,15 @@
 
 <div class="post-feed f-1">
 	<Stack dir="column" gap={1}>
-		<div class="toolbar p-4" class:top-feed={feedType === 'top'}>
-			<form method="GET" use:navigateOnChange bind:this={filterForm} class:top-feed-form={feedType === 'top'}>
-				{#if feedType === 'top'}
+		<div class="toolbar p-4" class:top-feed={feedType === 'top'} class:user-feed={feedType === 'user'}>
+			<form
+				method="GET"
+				use:navigateOnChange
+				bind:this={filterForm}
+				class:top-feed-form={feedType === 'top'}
+				class:user-feed-form={feedType === 'user'}
+			>
+				{#if feedType === 'top' || feedType === 'user'}
 					{#if sortOptions}
 						<div class="toolbar-sort">
 							<Select label="Post Sort" bind:value={selectedSort} name="sort" required>
@@ -79,7 +90,11 @@
 							</Select>
 						</div>
 					{/if}
-					<input type="hidden" name="listing" value={selectedListing} />
+					{#if feedType === 'top'}
+						<input type="hidden" name="listing" value={selectedListing} />
+					{:else}
+						<input type="hidden" name="type" value={selectedType} />
+					{/if}
 					{#if listingOptions}
 						<div class="listing-buttons" role="group" aria-label="Listing">
 							{#each listingOptions as opt}
@@ -88,6 +103,19 @@
 									disabled={opt.disabled}
 									selected={selectedListing === opt.value}
 									on:click={() => selectListing(opt.value)}
+								>
+									{opt.label}
+								</FilterButton>
+							{/each}
+						</div>
+					{/if}
+					{#if typeOptions}
+						<div class="type-buttons" role="group" aria-label="Type">
+							{#each typeOptions as opt}
+								<FilterButton
+									data-type={opt.value}
+									selected={selectedType === opt.value}
+									on:click={() => selectType(opt.value)}
 								>
 									{opt.label}
 								</FilterButton>
@@ -271,6 +299,15 @@
 			return;
 		}
 		selectedListing = listing;
+		await tick();
+		filterForm.dispatchEvent(new Event('change', { bubbles: true }));
+	}
+
+	async function selectType(type: string) {
+		if (type === selectedType) {
+			return;
+		}
+		selectedType = type;
 		await tick();
 		filterForm.dispatchEvent(new Event('change', { bubbles: true }));
 	}
