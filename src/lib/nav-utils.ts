@@ -16,6 +16,16 @@ export const nameAtInstance = (thing: NamedThing, displayName?: string, opts?: {
 	return name;
 };
 
+export const getPostPath = (instance: string, postId: number, scrollToComments = false) =>
+	`/${instance}/post/${postId}${scrollToComments ? '#comments' : ''}`;
+
+export const shouldHandleCommentsScroll = (
+	mounted: boolean,
+	requested: boolean,
+	requestId: number,
+	lastHandledRequestId: number
+) => mounted && requested && requestId !== lastHandledRequestId;
+
 export const getCommentContextId = (cv: CommentView | CommentReportView) => {
 	const path = cv.comment.path.split('.');
 	// a root level comment has a path like 0.<id>,

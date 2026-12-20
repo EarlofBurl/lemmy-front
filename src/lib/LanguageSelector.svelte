@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { getAppContext } from './app-context';
+	import { resolveLanguageSelection, shouldAutoResolveLanguage } from './language-selector';
 
 	export let selectedLanguage: number | null = null;
 	export let validDiscussionLanguages: number[] | undefined;
@@ -28,16 +29,36 @@
 	const languageCacheKey = 'editor-language';
 	const { siteMeta } = getAppContext();
 	// assume english, Alexandrite isn't translated yet anyway
-	const englishLanguageId = $siteMeta.all_languages.find(({ code }) => code === 'en')?.id;
+	$: englishLanguageId = $siteMeta.all_languages.find(({ code }) => code === 'en')?.id;
+
+	let cachedLanguage: number | null = null;
+	let initialized = false;
+	// A non-null initial value is controlled by the parent (notably when editing a comment).
+	const hasExplicitSelection = selectedLanguage !== null;
+	let userChangedSelection = false;
+
+	$: availableLanguageIds = discussionLanguages.map((lang) => lang.id);
+	$: if (shouldAutoResolveLanguage(initialized, hasExplicitSelection, userChangedSelection)) {
+		const resolved = resolveLanguageSelection({
+			selectedLanguage,
+			cachedLanguage,
+			englishLanguageId,
+			availableLanguageIds
+		});
+		if (resolved !== selectedLanguage) {
+			selectedLanguage = resolved;
+		}
+	}
 
 	onMount(() => {
 		const cached = localStorage?.getItem(languageCacheKey);
-		if (selectedLanguage === null) {
-			selectedLanguage = (cached ? Number(cached) : englishLanguageId) ?? 0;
-		}
+		cachedLanguage = cached ? Number(cached) : null;
+		initialized = true;
 	});
 
 	function saveSelectedLanguage() {
+		userChangedSelection = true;
+		cachedLanguage = selectedLanguage;
 		localStorage.setItem(languageCacheKey, '' + selectedLanguage);
 	}
 </script>

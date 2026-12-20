@@ -4,7 +4,12 @@
 		{@const content = $cvStore.at(0)}
 		{#if content?.type === 'post'}
 			{#key content.id}
-				<PostPage postView={content.view} crossPosts={data.crossPosts} centered />
+				<PostPage
+					postView={content.view}
+					crossPosts={data.crossPosts}
+					initialScrollToComments={$page.url.hash === '#comments'}
+					centered
+				/>
 			{/key}
 		{/if}
 	</ContentViewProvider>
@@ -18,6 +23,7 @@
 	import Title from '$lib/Title.svelte';
 	import { createContentViewStore, postViewToContentView } from '$lib/content-views.js';
 	import ContentViewProvider from '$lib/ContentViewProvider.svelte';
+	import { page } from '$app/stores';
 
 	export let data;
 

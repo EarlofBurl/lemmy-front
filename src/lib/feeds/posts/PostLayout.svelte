@@ -200,7 +200,7 @@
 	import { profile } from '$lib/profiles/profiles';
 	import { getContentViewStore, postViewToContentView } from '$lib/content-views';
 	import { getModActionPending, getModContext } from '$lib/mod/mod-context';
-	import { nameAtInstance } from '$lib/nav-utils';
+	import { getPostPath, nameAtInstance } from '$lib/nav-utils';
 	import PostVoteButtons from './PostVoteButtons.svelte';
 	import { createEventDispatcher } from 'svelte';
 	import { hasImageExtension, type PostLayoutAPI } from './post-utils';
@@ -225,6 +225,7 @@
 
 	const dispatch = createEventDispatcher<{
 		overlay: number;
+		'overlay-comments': number;
 		'expand-content': { id: number; expanded: boolean };
 	}>();
 
@@ -630,9 +631,9 @@
 
 	function onCommentCountClick() {
 		if ($feedLayout === 'REDIRECT') {
-			goto(`/${$profile.instance}/post/${postView.post.id}`);
+			goto(getPostPath($profile.instance, postView.post.id, true));
 		} else {
-			dispatch('overlay', postView.post.id);
+			dispatch('overlay-comments', postView.post.id);
 		}
 	}
 

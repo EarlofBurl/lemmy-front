@@ -35,7 +35,7 @@
 	<div class="post-overlay">
 		<div class="close-bg" on:click={close} aria-hidden />
 		<div class="post-container f-column" transition:fly|global={{ x: 20, duration: 100 }}>
-			<PostPage {postView} closeable on:close />
+			<PostPage {postView} {initialScrollToComments} {commentsScrollRequest} closeable on:close />
 		</div>
 	</div>
 </Portal>
@@ -50,6 +50,8 @@
 	const dispatch = createEventDispatcher<{ close: void }>();
 
 	export let postView: PostView;
+	export let initialScrollToComments = false;
+	export let commentsScrollRequest = 0;
 
 	// Start during initialization, before child onMount callbacks load the post.
 	startFreezeDiagnosticSession('overlay-open', { postId: postView.post.id });

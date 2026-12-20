@@ -62,7 +62,7 @@
 					{/if}
 				</Stack>
 			</PostLayout>
-			<hr class="w-100 mt-3" id="comments" />
+			<hr class="w-100 mt-3" id="comments" bind:this={commentsAnchor} />
 
 			{#if $profile.loggedIn && !postView.post.locked}
 				<div class="comment-editor p-2">
@@ -93,6 +93,14 @@
 						<Search bind:value={searchText} placeholder="Search Comments" />
 					</Stack>
 					<Stack gap={2} dir="r" align="center">
+						<IconButton
+							cl="tertiary"
+							on:click={collapseReplies}
+							icon="reply"
+							text="Collapse replies"
+							type="button"
+							disabled={replyCommentIds.length === 0}
+						/>
 						<IconButton cl="tertiary" on:click={collapseAllComments} icon="compress" text="Collapse all" />
 						<IconButton cl="tertiary" on:click={expandAllComments} icon="expand" text="Expand all" />
 						<IconButton cl="tertiary" on:click={reloadComments} icon="refresh" text="Refresh Comments" />
@@ -166,7 +174,7 @@
 	import PostNavigationBar from './PostNavigationBar.svelte';
 	import { CommentSortOptions } from './feed-filters';
 	import CommentEditor from './comments/CommentEditor.svelte';
-	import { getCommentContextId, nameAtInstance } from './nav-utils';
+	import { getCommentContextId, nameAtInstance, shouldHandleCommentsScroll } from './nav-utils';
 	import IconButton from './IconButton.svelte';
 	import {
 		createStatefulForm,
@@ -178,7 +186,7 @@
 	import { getSettingsContext } from './settings-context';
 	import { setPostRead } from './feeds/posts/scroll-read';
 	import { get } from 'svelte/store';
-	import { createEventDispatcher, onMount } from 'svelte';
+	import { createEventDispatcher, onMount, tick } from 'svelte';
 	import {
 		commentViewToContentView,
 		createContentViewStore,
@@ -188,7 +196,12 @@
 	import ContentViewProvider from './ContentViewProvider.svelte';
 	import { profile, instance } from './profiles/profiles';
 	import type { VirtualFeedAPI } from './virtual-feed';
-	import type { CommentAPI, CommentBranch } from './comments/comment-utils';
+	import {
+		getReplyCommentIds,
+		isCommentPathCollapsed,
+		type CommentAPI,
+		type CommentBranch
+	} from './comments/comment-utils';
 	import { getCommunityContext } from './community-context/community-context';
 	import { makePostAssertions, type PostLayoutAPI } from './feeds/posts/post-utils';
 	import { getAppContext } from './app-context';
@@ -199,6 +212,8 @@
 	export let postView: PostView;
 	export let initialCommentViews: CommentView[] = [];
 	export let rootCommentId: null | number = null;
+	export let initialScrollToComments = false;
+	export let commentsScrollRequest = 0;
 	export let centered = false;
 	// if the user should see a 'Close' button, useful when viewing a feed in column layout
 	export let closeable = false;
@@ -212,6 +227,9 @@
 
 	let commentAPIs: CommentAPI[] | undefined;
 	let postLayoutApi: PostLayoutAPI | undefined;
+	let commentsAnchor: HTMLElement;
+	let commentsMounted = false;
+	let lastHandledCommentsScrollRequest = -1;
 
 	const communityContext = getCommunityContext();
 	$: communityName = nameAtInstance(postView.community);
@@ -317,6 +335,8 @@
 	let collapsedCommentSet = new Set<number>(),
 		collapsedComments: number[] = [];
 
+	$: replyCommentIds = getReplyCommentIds(commentViews, rootCommentId);
+
 	function toggleCollapse(commentId: number) {
 		collapsedCommentSet.has(commentId) ? collapsedCommentSet.delete(commentId) : collapsedCommentSet.add(commentId);
 		collapsedComments = Array.from(collapsedCommentSet);
@@ -327,19 +347,25 @@
 		collapsedComments = Array.from(collapsedCommentSet);
 	}
 
+	function collapseReplies() {
+		// Add replies without clearing manual top-level collapses.
+		collapsedCommentSet = new Set([...collapsedCommentSet, ...replyCommentIds]);
+		collapsedComments = Array.from(collapsedCommentSet);
+	}
+
 	function expandAllComments() {
 		collapsedCommentSet = new Set();
 		collapsedComments = [];
 	}
 
 	$: rootPath = getRootPath(rootCommentId);
-	$: commentTree = buildCommentTree(rootPath, commentViews, 0, Array.from(collapsedComments));
+	$: commentTree = buildCommentTree(rootPath, commentViews, 0, new Set(collapsedComments));
 
 	function buildCommentTree(
 		path: string,
 		commentViews: CommentView[] = [],
 		depth: number,
-		collapsed: number[],
+		collapsed: ReadonlySet<number>,
 		parentComment?: CommentView
 	): CommentBranch[] {
 		return (
@@ -347,7 +373,7 @@
 				// filter out anything that's not at this level in the tree...
 				// (anything that's a child of `path` has a path itself like `<path>.<comment.id>`)
 				.filter((cv) => {
-					return cv.comment.path === path + '.' + cv.comment.id && !collapsed.some((c) => path.includes('' + c));
+					return cv.comment.path === path + '.' + cv.comment.id && !isCommentPathCollapsed(path, collapsed);
 				})
 				// ...so we can show all of the child comments as the siblings of this parent comment so they show next to each other
 				.map((cv) => {
@@ -568,7 +594,28 @@
 		}
 	];
 
+	$: if (
+		shouldHandleCommentsScroll(
+			commentsMounted,
+			initialScrollToComments,
+			commentsScrollRequest,
+			lastHandledCommentsScrollRequest
+		)
+	) {
+		lastHandledCommentsScrollRequest = commentsScrollRequest;
+		void scrollToCommentsAnchor(commentsScrollRequest);
+	}
+
+	async function scrollToCommentsAnchor(requestId: number) {
+		await tick();
+		if (requestId !== commentsScrollRequest || !initialScrollToComments) {
+			return;
+		}
+		commentsAnchor?.scrollIntoView({ block: 'start' });
+	}
+
 	onMount(async () => {
+		commentsMounted = true;
 		recordDiagnostic('post-mount', { postId: postView.post.id, loggedIn: !!jwt });
 		if (jwt) {
 			// getting the post has a side effect of marking its comments as read;

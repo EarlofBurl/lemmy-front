@@ -63,6 +63,7 @@
 					on:more
 					on:refresh
 					on:overlay={onOverlay}
+					on:overlay-comments={onOverlayComments}
 					{endOfFeed}
 					{isMyFeed}
 					{selectedSort}
@@ -78,7 +79,13 @@
 			{#if feedAdjacentPostView?.type === 'post' && $feedLayout === 'COLUMNS'}
 				<div class="feed-column feed-column-post f-column">
 					{#key feedAdjacentPostView.id}
-						<PostPage postView={feedAdjacentPostView.view} closeable on:close={closeOverlay} />
+						<PostPage
+							postView={feedAdjacentPostView.view}
+							initialScrollToComments={scrollToCommentsOnOpen}
+							{commentsScrollRequest}
+							closeable
+							on:close={closeOverlay}
+						/>
 					{/key}
 				</div>
 			{/if}
@@ -99,7 +106,12 @@
 </div>
 
 {#if feedAdjacentPostView?.type === 'post' && $feedLayout === 'OVERLAY'}
-	<OverlayPost postView={feedAdjacentPostView.view} on:close={closeOverlay} />
+	<OverlayPost
+		postView={feedAdjacentPostView.view}
+		initialScrollToComments={scrollToCommentsOnOpen}
+		{commentsScrollRequest}
+		on:close={closeOverlay}
+	/>
 {/if}
 
 <script lang="ts">
@@ -132,7 +144,7 @@
 	import type { VirtualFeedAPI } from '$lib/virtual-feed';
 	import { isElementEditable, isInteractiveElementBetween } from '$lib/utils';
 	import type { PostLayoutAPI } from './post-utils';
-	import { nameAtInstance } from '$lib/nav-utils';
+	import { getPostPath, nameAtInstance } from '$lib/nav-utils';
 
 	export let feedType: FeedType;
 	export let loadingContent: boolean;
@@ -210,11 +222,17 @@
 	$: isMyFeed = personView ? personView.person.local && personView.person.name === $profile.username : false;
 
 	let feedAdjacentPostViewId: null | number = null;
+	let scrollToCommentsOnOpen = false;
+	let commentsScrollRequest = 0;
 	$: feedAdjacentPostView = $cvStore.find((cv) => cv.id === feedAdjacentPostViewId);
 
-	async function openPostAdjacent(postId: number) {
+	async function openPostAdjacent(postId: number, scrollToComments = false) {
+		scrollToCommentsOnOpen = scrollToComments;
+		if (scrollToComments) {
+			commentsScrollRequest += 1;
+		}
 		if ($feedLayout === 'REDIRECT') {
-			goto(`/${$profile.instance}/post/${postId}`);
+			goto(getPostPath($profile.instance, postId, scrollToComments));
 			return;
 		}
 		feedAdjacentPostViewId = postId;
@@ -225,8 +243,13 @@
 		openPostAdjacent(e.detail);
 	}
 
+	async function onOverlayComments(e: CustomEvent<number>) {
+		openPostAdjacent(e.detail, true);
+	}
+
 	function closeOverlay() {
 		feedAdjacentPostViewId = null;
+		scrollToCommentsOnOpen = false;
 		postOverlayOpen.set(false);
 		feedColumnEl.focus();
 	}

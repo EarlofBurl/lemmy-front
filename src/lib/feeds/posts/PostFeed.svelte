@@ -180,6 +180,7 @@
 								<PostLayout
 									postView={contentView.view}
 									on:overlay
+									on:overlay-comments
 									on:expand-content={onPostExpandContent}
 									expandPostContent={postsWithInlineExpandedContent.has(contentView.view.post.id)}
 									{lastOfList}
