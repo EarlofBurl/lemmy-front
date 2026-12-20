@@ -1,7 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import type { CommentView, LemmyHttp, PostView } from 'lemmy-js-client';
-import { checkScoreMilestones, crossedMilestones, milestoneStorageKey, SCORE_MILESTONES } from './milestones';
+import {
+	checkScoreMilestones,
+	crossedMilestones,
+	milestoneStorageKey,
+	syncUpvoteMilestoneOptIn,
+	SCORE_MILESTONES
+} from './milestones';
 import { markNotificationRead, notificationList, removeNotification } from './notifications';
 
 describe('crossedMilestones', () => {
@@ -203,5 +209,60 @@ describe('score milestone persistence', () => {
 			read: true,
 			image: commentThumbnail
 		});
+	});
+
+	it('keeps in-app entries but skips the OS queue when OS notifications are disabled', async () => {
+		response.posts = [postWithUpvotes(5)];
+		await checkScoreMilestones(client, 'lemmy.world', 'alice');
+
+		response.posts = [postWithUpvotes(10)];
+		await checkScoreMilestones(client, 'lemmy.world', 'alice', false);
+
+		expect(get(notificationList).map((n) => n.title)).toEqual(['10 upvotes!']);
+		expect(storage.getItem('pending-notification-urls')).toBeNull();
+	});
+
+	it('seeds a silent fresh baseline on every opt-in transition', async () => {
+		response.posts = [postWithUpvotes(5)];
+		syncUpvoteMilestoneOptIn(false);
+		syncUpvoteMilestoneOptIn(true);
+		await checkScoreMilestones(client, 'lemmy.world', 'alice', false);
+		expect(get(notificationList)).toHaveLength(0);
+
+		response.posts = [postWithUpvotes(10)];
+		await checkScoreMilestones(client, 'lemmy.world', 'alice', false);
+		expect(get(notificationList).map((n) => n.title)).toEqual(['10 upvotes!']);
+
+		syncUpvoteMilestoneOptIn(false);
+		syncUpvoteMilestoneOptIn(true);
+		response.posts = [postWithUpvotes(50)];
+		await checkScoreMilestones(client, 'lemmy.world', 'alice', false);
+		expect(get(notificationList).map((n) => n.title)).toEqual(['10 upvotes!']);
+		expect(storage.getItem(milestoneStorageKey('lemmy.world', 'alice'))).toBe(JSON.stringify({ 'post:1': 50 }));
+
+		response.posts = [postWithUpvotes(100)];
+		await checkScoreMilestones(client, 'lemmy.world', 'alice', false);
+		expect(get(notificationList).map((n) => n.title)).toEqual(['100 upvotes!', '10 upvotes!']);
+	});
+
+	it('aborts an in-flight check when the opt-in becomes inactive', async () => {
+		let release!: () => void;
+		client = {
+			getPersonDetails: vi.fn(
+				() =>
+					new Promise((resolve) => {
+						release = () => resolve(response);
+					})
+			)
+		} as unknown as LemmyHttp;
+		let active = true;
+		const pending = checkScoreMilestones(client, 'lemmy.world', 'alice', false, () => active);
+
+		active = false;
+		release();
+		await pending;
+
+		expect(get(notificationList)).toHaveLength(0);
+		expect(storage.getItem(milestoneStorageKey('lemmy.world', 'alice'))).toBeNull();
 	});
 });

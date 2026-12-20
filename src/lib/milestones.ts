@@ -16,8 +16,31 @@ import { nameAtInstance } from './nav-utils';
 export const SCORE_MILESTONES = [5, 10, 50, 100, 1000];
 
 const STORAGE_KEY = 'score-milestone-notified';
+const OPT_IN_PREVIOUS_KEY = 'score-milestone-opt-in-previous';
+const OPT_IN_GENERATION_KEY = 'score-milestone-opt-in-generation';
 
 type NotifiedMap = Record<string, number>;
+
+/** Record opt-in transitions so re-enabling seeds a fresh, silent baseline. */
+export function syncUpvoteMilestoneOptIn(enabled: boolean): void {
+	if (typeof localStorage === 'undefined') {
+		return;
+	}
+	try {
+		const wasEnabled = localStorage.getItem(OPT_IN_PREVIOUS_KEY) === 'true';
+		if (enabled && !wasEnabled) {
+			const generation = Number.parseInt(localStorage.getItem(OPT_IN_GENERATION_KEY) ?? '0', 10) || 0;
+			localStorage.setItem(OPT_IN_GENERATION_KEY, String(generation + 1));
+		}
+		localStorage.setItem(OPT_IN_PREVIOUS_KEY, String(enabled));
+	} catch {
+		// Storage can be blocked; the regular milestone storage handles that too.
+	}
+}
+
+function milestoneGenerationStorageKey(instance: string, username: string): string {
+	return `${milestoneStorageKey(instance, username)}:opt-in-generation`;
+}
 
 // Milestones are account-specific. A global map both mixes accounts and
 // makes a new login look like a fresh batch of old upvotes.
@@ -95,8 +118,17 @@ function backfillMilestoneImages(
 	}
 }
 
-export async function checkScoreMilestones(client: LemmyHttp, instance: string, username: string): Promise<void> {
+export async function checkScoreMilestones(
+	client: LemmyHttp,
+	instance: string,
+	username: string,
+	osNotificationsEnabled = true,
+	optInActive: () => boolean = () => true
+): Promise<void> {
 	const res = await client.getPersonDetails({ username, sort: 'New', limit: 50, page: 1 });
+	if (!optInActive()) {
+		return;
+	}
 	const views = new Map<string, PostView | CommentView>();
 	for (const p of res.posts) {
 		views.set(`post:${p.post.id}`, p);
@@ -111,19 +143,33 @@ export async function checkScoreMilestones(client: LemmyHttp, instance: string, 
 		...res.comments.map((c: CommentView) => ({ key: `comment:${c.comment.id}`, upvotes: c.counts.upvotes }))
 	];
 
-	let notified = loadNotified(instance, username);
+	let notified = loadNotified(instance, username),
+		generation = '0',
+		baselineGeneration: string | null = null;
+	try {
+		generation = localStorage.getItem(OPT_IN_GENERATION_KEY) ?? '0';
+		baselineGeneration = localStorage.getItem(milestoneGenerationStorageKey(instance, username));
+	} catch {
+		// Fall back to the original first-run behavior when storage is blocked.
+	}
 
-	// first run after enabling: seed the baseline without notifying,
-	// so old highly-voted content doesn't fire a storm of notifications
-	if (!notified) {
-		notified = {};
+	// First run after enabling or re-enabling: silently raise the baseline to
+	// current scores while retaining older entries, so there is no backlog storm.
+	if (!notified || baselineGeneration !== generation) {
+		notified = { ...(notified ?? {}) };
 		for (const item of items) {
-			const reached = SCORE_MILESTONES.filter((m) => m <= item.upvotes);
-			if (reached.length) {
-				notified[item.key] = reached[reached.length - 1];
+			const reached = SCORE_MILESTONES.filter((m) => m <= item.upvotes),
+				latest = reached[reached.length - 1];
+			if (latest !== undefined && latest > (notified[item.key] ?? 0)) {
+				notified[item.key] = latest;
 			}
 		}
 		saveNotified(instance, username, notified);
+		try {
+			localStorage.setItem(milestoneGenerationStorageKey(instance, username), generation);
+		} catch {
+			// The notified map is still the authoritative deduplication state.
+		}
 		return;
 	}
 
@@ -154,6 +200,9 @@ export async function checkScoreMilestones(client: LemmyHttp, instance: string, 
 		const what = isPost ? `post “${(view as PostView).post.name}”` : 'comment';
 		const text = isPost ? (view as PostView).post.body ?? '' : (view as CommentView).comment.content;
 
+		if (!optInActive()) {
+			return;
+		}
 		const added = addNotification({
 			title: `${c.milestone} upvotes!`,
 			body: `Your ${what} reached ${c.milestone} upvotes. ${snippet(text)}`,
@@ -164,7 +213,7 @@ export async function checkScoreMilestones(client: LemmyHttp, instance: string, 
 			scope: notificationAccountScope(instance, username),
 			key: milestoneNotificationKey(instance, username, c.key, c.milestone)
 		});
-		if (added) {
+		if (added && osNotificationsEnabled) {
 			queueNotificationUrl(url);
 			await sendNotification(
 				`${c.milestone} upvotes!`,

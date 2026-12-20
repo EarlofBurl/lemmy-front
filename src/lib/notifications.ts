@@ -77,6 +77,19 @@ export function isMilestoneNotification(n: AppNotification): boolean {
 	return n.kind === 'milestone' || n.scope !== undefined || /\bupvotes?!/i.test(n.title);
 }
 
+/** Bell visibility without deleting persisted history while the opt-in is off. */
+export function notificationMatchesBell(
+	n: AppNotification,
+	instance: string,
+	username: string | undefined,
+	upvoteMilestoneNotifications: boolean
+): boolean {
+	if (!isMilestoneNotification(n)) {
+		return true;
+	}
+	return upvoteMilestoneNotifications && milestoneNotificationMatchesAccount(n, instance, username, false);
+}
+
 const NOTIFICATION_LIST_KEY = 'notification-list';
 const NOTIFICATION_LIST_MAX = 100;
 
@@ -138,13 +151,12 @@ export function removeNotification(id: string): void {
 	notificationList.update((l) => l.filter((x) => x.id !== id));
 }
 
-export function markAllNotificationsRead(scope?: string): void {
+export function markAllNotificationsRead(scope?: string, includeMilestones = true): void {
 	notificationList.update((l) =>
 		l.map((x) => {
-			// Never clear another account's scoped history when marking the
-			// current account's notifications as read. Unscoped legacy/inbox
-			// entries retain their previous behavior.
-			if (x.read || (scope && x.scope && x.scope !== scope)) {
+			// Never clear another account's scoped history or hidden opted-out
+			// milestones. Unscoped legacy/inbox entries retain their behavior.
+			if (x.read || (!includeMilestones && isMilestoneNotification(x)) || (scope && x.scope && x.scope !== scope)) {
 				return x;
 			}
 			return { ...x, read: true };

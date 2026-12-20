@@ -113,8 +113,8 @@
 		<div class="inbox-toolbar p-4">
 			<form method="GET" use:navigateOnChange bind:this={formEl} class="inbox-filter-form">
 				<div class="inbox-listing">
-					<Select name="listing" value={data.query.listing} label="Listing">
-						{#each InboxListings as opt}
+					<Select name="listing" value={listing} label="Listing">
+						{#each availableInboxListings as opt}
 							<option value={opt.value}>{opt.label}</option>
 						{/each}
 					</Select>
@@ -231,7 +231,7 @@
 
 <script lang="ts">
 	import { Stack, Select, Icon, focus } from 'sheodox-ui';
-	import { InboxListings, InboxSortOptions, InboxTypes } from '$lib/feed-filters';
+	import { effectiveInboxListing, inboxListingsFor, InboxSortOptions, InboxTypes } from '$lib/feed-filters';
 	import Comment from '$lib/comments/Comment.svelte';
 	import PrivateMessage from '$lib/PrivateMessage.svelte';
 	import BusyButton from '$lib/BusyButton.svelte';
@@ -242,6 +242,7 @@
 	import { mergeInboxFeed } from '$lib/inbox-feed';
 	import type { PageData } from './$types';
 	import { getAppContext } from '$lib/app-context';
+	import { getSettingsContext } from '$lib/settings-context';
 	import Title from '$lib/Title.svelte';
 	import VirtualFeed from '$lib/VirtualFeed.svelte';
 	import FeedNav from '$lib/FeedNav.svelte';
@@ -276,20 +277,26 @@
 	let formEl: HTMLFormElement;
 
 	const { unreadCount, checkUnread } = getAppContext();
+	const { upvoteMilestoneNotifications } = getSettingsContext();
 	$: client = $profile.client;
 	$: jwt = $profile.jwt;
 
 	const cvStore = createContentViewStore();
 
-	// Local milestone history is shown on its own and merged into listing "All".
-	$: upvotesMode = data.query.listing === 'Upvotes';
-	$: milestoneEntries = $notificationList.filter(
-		(n) => isMilestoneNotification(n) && milestoneNotificationMatchesAccount(n, $profile.instance, $profile.username)
-	);
+	// Local milestone history is available only after the explicit opt-in.
+	$: availableInboxListings = inboxListingsFor($upvoteMilestoneNotifications);
+	$: listing = effectiveInboxListing(data.query.listing, $upvoteMilestoneNotifications);
+	$: upvotesMode = listing === 'Upvotes';
+	$: milestoneEntries = $upvoteMilestoneNotifications
+		? $notificationList.filter(
+				(n) =>
+					isMilestoneNotification(n) && milestoneNotificationMatchesAccount(n, $profile.instance, $profile.username)
+		  )
+		: [];
 	$: unreadMilestoneCount = milestoneEntries.filter((entry) => !entry.read).length;
 	$: feedEntries = mergeInboxFeed(
 		$cvStore,
-		data.query.listing === 'All' ? milestoneEntries : [],
+		listing === 'All' ? milestoneEntries : [],
 		data.query.sort,
 		data.query.type === 'Unread'
 	);
@@ -324,7 +331,10 @@
 		if (jwt) {
 			await client.markAllAsRead();
 		}
-		markAllNotificationsRead(notificationAccountScope($profile.instance, $profile.username));
+		markAllNotificationsRead(
+			notificationAccountScope($profile.instance, $profile.username),
+			$upvoteMilestoneNotifications
+		);
 		invalidateAll();
 		checkUnread();
 	});
@@ -381,7 +391,7 @@
 			limit: 20
 		};
 
-		const feedListing = data.query.listing,
+		const feedListing = effectiveInboxListing(data.query.listing, $upvoteMilestoneNotifications),
 			isListing = (option: string) => feedListing === option || feedListing === 'All';
 
 		const [replies, mentions, messages] = await Promise.all([

@@ -43,6 +43,7 @@ This fork was developed with AI assistance — the usage is declared per process
 
 ### Feeds
 
+- **Stable virtualized feeds**: inbox entries keep their measured height and scroll anchor when notifications arrive, entries are read or dismissed, or the order changes. Filter changes reset cleanly, and pagination does not duplicate or drop rows.
 - **Keyword filter**: hide posts matching keywords or regular expressions from your feeds (settings → feed filter), e.g. to mute topics you're not interested in.
 - **Block instance from the post menu**: a shortcut upstream is missing — block a post's home instance right from the feed. Blocks are stored by the Lemmy server for your account, so its posts and comments disappear everywhere, including in other clients like mobile apps. Already-loaded feed contents vanish instantly; Settings → Blocks manages the list (user and community blocks live there too).
 - **Copy link** button on posts (copies the post URL to the clipboard).
@@ -59,9 +60,9 @@ This fork was developed with AI assistance — the usage is declared per process
 
 ### Notifications
 
-- **Notifications bell with dropdown**: the header bell (formerly "Unread") is now "Notifications" — clicking it opens a dropdown listing your notifications. Each entry shows title, time, community and post thumbnail where available, plus a snippet; clicking anywhere on the row opens the linked post/comment/PM and marks it read, the x dismisses the entry, "mark all read" clears the badge, and an "Open inbox" link stays in the dropdown. New unread inbox items appear as one entry per reply/mention/PM (sender, community, thumbnail, deep link), score milestones on your own posts/comments (5/10/50/100/1000 upvotes) likewise. The list is persisted in localStorage (last 100 entries, synced across tabs, deduped by item), and the unread-count baseline is persisted per instance so nothing re-fires on page reload; inbox entries auto-clear once the inbox is read.
+- **Notifications bell with dropdown**: the header bell (formerly "Unread") is now "Notifications" — clicking it opens a dropdown listing your notifications. Each entry shows title, time, community and post thumbnail where available, plus a snippet; clicking anywhere on the row opens the linked post/comment/PM and marks it read, the x dismisses the entry, "mark all read" clears the badge, and an "Open inbox" link stays in the dropdown. New unread inbox items appear as one entry per reply/mention/PM (sender, community, thumbnail, deep link). Optional score milestones on your own posts/comments (5/10/50/100/1000 upvotes) appear only after explicit opt-in. The list is persisted in localStorage (last 100 entries, synced across tabs, deduped by item), and the unread-count baseline is persisted per instance so nothing re-fires on page reload; inbox entries auto-clear once the inbox is read.
 - **Unread notifications**: browser/OS notifications for new replies, mentions and private messages (polled in the background), with a settings toggle, a permission prompt on first enable, a test button and a live status hint. Works in the web app and in the desktop apps.
-- **Score milestones**: when one of your own posts or comments reaches 5, 10, 50, 100 or 1000 upvotes, you get a notification — in the bell dropdown as well as an OS/browser notification; clicking it opens the post, or the comment in its post context. The first run only seeds a baseline so old highly-voted content doesn't fire a notification storm; only newly crossed milestones notify. Respects the same notifications toggle.
+- **Score milestones (opt-in, default off)**: an optional settings checkbox enables local notifications when one of your own posts or comments reaches 5, 10, 50, 100 or 1000 upvotes. The bell and Inbox → Upvotes history stay hidden while disabled, without deleting existing entries or changing their read state. Enabling or re-enabling first seeds a silent per-account baseline, so old scores and crossings while disabled do not fire a backlog. Browser/OS pop-ups additionally require the separate notifications toggle; in-app entries can be used without them.
 
 ### Self-hosting extras
 
@@ -83,7 +84,7 @@ docker run -d --name fedi-front --restart unless-stopped \
   ghcr.io/earlofburl/lemmy-front:latest
 ```
 
-Open `http://localhost:8536`. The login page suggests both Lemmy and PieFed instances; you can also enter any supported host manually. `latest` tracks the newest release, or pin this release with `ghcr.io/earlofburl/lemmy-front:desktop-v0.1.7`. See [Deployment](#deployment) for building from source, Docker Compose, the optional auth gate and all environment variables.
+Open `http://localhost:8536`. The login page suggests both Lemmy and PieFed instances; you can also enter any supported host manually. `latest` tracks the newest release, or pin this release with `ghcr.io/earlofburl/lemmy-front:desktop-v0.1.8`. See [Deployment](#deployment) for building from source, Docker Compose, the optional auth gate and all environment variables.
 
 ### Desktop
 

@@ -269,6 +269,15 @@ export const InboxListings = [
 	{ value: 'Messages', label: 'Messages' },
 	{ value: 'Upvotes', label: 'Upvotes' }
 ];
+
+export function inboxListingsFor(upvoteMilestoneNotifications: boolean) {
+	return InboxListings.filter((option) => option.value !== 'Upvotes' || upvoteMilestoneNotifications);
+}
+
+export function effectiveInboxListing(listing: string, upvoteMilestoneNotifications: boolean): string {
+	return listing === 'Upvotes' && !upvoteMilestoneNotifications ? 'All' : listing;
+}
+
 export const InboxSortOptions = [
 	{
 		value: 'Hot',

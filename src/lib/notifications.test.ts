@@ -10,6 +10,7 @@ import {
 	markNotificationRead,
 	milestoneNotificationMatchesAccount,
 	notificationAccountScope,
+	notificationMatchesBell,
 	notificationList,
 	normalizeNotificationUrl,
 	removeNotification,
@@ -174,6 +175,28 @@ describe('account-scoped milestone notifications', () => {
 		expect(milestoneNotificationMatchesAccount(legacyRead, 'lemmy.world', 'bob', false)).toBe(false);
 		expect(milestoneNotificationMatchesAccount(legacyRead, 'piefed.social', 'bob')).toBe(false);
 		expect(isMilestoneNotification({ ...legacyRead, kind: undefined, title: '5 upvotes!' })).toBe(true);
+	});
+
+	it('hides milestone history from the bell while opted out without deleting it', () => {
+		const milestone = addNotification({
+			title: '10 upvotes!',
+			body: '',
+			kind: 'milestone',
+			scope: notificationAccountScope('lemmy.world', 'alice')
+		})!;
+		const inbox = addNotification({ title: 'New reply', body: '', kind: 'inbox' })!;
+
+		expect(notificationMatchesBell(milestone, 'lemmy.world', 'alice', false)).toBe(false);
+		expect(notificationMatchesBell(milestone, 'lemmy.world', 'alice', true)).toBe(true);
+		expect(notificationMatchesBell({ ...milestone, read: true }, 'lemmy.world', 'alice', true)).toBe(false);
+		expect(notificationMatchesBell(inbox, 'lemmy.world', 'alice', false)).toBe(true);
+		expect(get(notificationList)).toHaveLength(2);
+
+		markAllNotificationsRead(notificationAccountScope('lemmy.world', 'alice'), false);
+		const afterMarkAll = get(notificationList);
+		expect(afterMarkAll.find((n) => n.id === milestone.id)?.read).toBe(false);
+		expect(afterMarkAll.find((n) => n.id === inbox.id)?.read).toBe(true);
+		expect(afterMarkAll).toHaveLength(2);
 	});
 
 	it('mark all read leaves another account’s scoped entries untouched', () => {

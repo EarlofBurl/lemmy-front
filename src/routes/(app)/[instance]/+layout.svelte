@@ -234,7 +234,7 @@
 						<button
 							class="button"
 							disabled={visibleUnreadNotificationCount === 0}
-							on:click={() => markAllNotificationsRead(currentNotificationScope)}
+							on:click={() => markAllNotificationsRead(currentNotificationScope, $upvoteMilestoneNotifications)}
 						>
 							Mark all read
 						</button>
@@ -384,8 +384,7 @@
 		consumePendingNotificationUrls,
 		notificationList,
 		notificationAccountScope,
-		milestoneNotificationMatchesAccount,
-		isMilestoneNotification,
+		notificationMatchesBell,
 		addInboxNotifications,
 		markInboxItemRead,
 		markNotificationRead,
@@ -396,7 +395,7 @@
 		updateInboxBaseline,
 		type AppNotification
 	} from '$lib/notifications';
-	import { checkScoreMilestones } from '$lib/milestones';
+	import { checkScoreMilestones, syncUpvoteMilestoneOptIn } from '$lib/milestones';
 	import { resyncReadStates } from '$lib/feeds/posts/scroll-read';
 	import { getSoftwareProfile, normalizeHost, profileHasCapability, softwareProfiles } from '$lib/piefed/software';
 	import { AlexandriteSettingsDefaults } from '$lib/settings-context';
@@ -429,11 +428,9 @@
 	$: canModerate =
 		profileHasCapability(softwareProfile, 'getModlog') && profileHasCapability(softwareProfile, 'getReportCount');
 	$: currentNotificationScope = notificationAccountScope($profile.instance, $profile.username);
-	// Read milestones remain available under Inbox → Upvotes, but must not
-	// clutter the bell or come back as unread after a fresh login.
-	$: visibleNotifications = $notificationList.filter(
-		(n) =>
-			!isMilestoneNotification(n) || milestoneNotificationMatchesAccount(n, $profile.instance, $profile.username, false)
+	// Persisted milestone history is hidden while the explicit opt-in is off.
+	$: visibleNotifications = $notificationList.filter((n) =>
+		notificationMatchesBell(n, $profile.instance, $profile.username, $upvoteMilestoneNotifications)
 	);
 	$: visibleUnreadNotificationCount = visibleNotifications.reduce((count, n) => count + (n.read ? 0 : 1), 0);
 
@@ -526,7 +523,17 @@
 		notificationsEnabled = localStorageBackedStore(
 			'notifications-enabled',
 			AlexandriteSettingsDefaults.notificationsEnabled
+		),
+		upvoteMilestoneNotifications = localStorageBackedStore(
+			'upvote-milestone-notifications',
+			AlexandriteSettingsDefaults.upvoteMilestoneNotifications
 		);
+
+	$: syncUpvoteMilestoneOptIn($upvoteMilestoneNotifications);
+	let milestonesInitialized = false;
+	$: if (milestonesInitialized && jwt && $upvoteMilestoneNotifications && $profile.username) {
+		void checkMilestones();
+	}
 
 	async function checkUnread() {
 		if (!jwt) {
@@ -595,12 +602,24 @@
 	}
 
 	async function checkMilestones() {
-		if (!jwt || !$notificationsEnabled || !$profile.username) {
+		const username = $profile.username;
+		if (!jwt || !$upvoteMilestoneNotifications || !username) {
 			return;
 		}
+		const instance = $profile.instance,
+			activeClient = client,
+			osNotificationsEnabled = $notificationsEnabled;
 
 		try {
-			await checkScoreMilestones(client, $profile.instance, $profile.username);
+			await checkScoreMilestones(activeClient, instance, username, osNotificationsEnabled, () => {
+				return (
+					$upvoteMilestoneNotifications &&
+					!!jwt &&
+					$profile.instance === instance &&
+					$profile.username === username &&
+					client === activeClient
+				);
+			});
 		} catch {
 			// rate limited or offline — retried on the next poll
 		}
@@ -687,7 +706,8 @@
 		markReadOnOpen,
 		cardWidth,
 		fontScale,
-		notificationsEnabled
+		notificationsEnabled,
+		upvoteMilestoneNotifications
 	});
 
 	// the base px values of sheodox-ui's font sizes, re-declared here scaled by
@@ -729,6 +749,7 @@
 		destroyFreezeDiagnostics: (() => void) | undefined;
 
 	onMount(async () => {
+		milestonesInitialized = true;
 		destroyFreezeDiagnostics = installFreezeDiagnostics();
 		// track the height of the header, wanted for some styling in various places
 		// where fixed/absolutely positioned elements need to be below the header (which is fixed)
@@ -756,7 +777,6 @@
 
 		checkUnread();
 		checkUnreadReports();
-		checkMilestones();
 		consumePendingNotifications();
 
 		pollIntervals = [

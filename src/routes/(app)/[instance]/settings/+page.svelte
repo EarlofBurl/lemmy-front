@@ -37,6 +37,13 @@
 			</p>
 			<button class="button secondary" on:click={sendTestNotification}>Send test notification</button>
 		{/if}
+		<Checkbox bind:checked={$upvoteMilestoneNotifications}>Show optional upvote milestone notifications</Checkbox>
+		{#if $upvoteMilestoneNotifications}
+			<p class="filter-hint">
+				Optional and not standard Lemmy: local in-app entries at 5, 10, 50, 100 and 1000 upvotes for your own posts and
+				comments. Browser/OS pop-ups also require the notification setting above.
+			</p>
+		{/if}
 		{#if isModerator}
 			<Checkbox bind:checked={$showModlogWarningModerated}
 				>Show modlog content warning (for communities you moderate)</Checkbox
@@ -92,7 +99,8 @@
 		markReadOnScroll,
 		markReadOnOpen,
 		fontScale,
-		notificationsEnabled
+		notificationsEnabled,
+		upvoteMilestoneNotifications
 	} = getSettingsContext();
 
 	$: isModerator = !!$siteMeta.my_user?.moderates.length;
@@ -121,7 +129,6 @@
 			body: 'This is a sample entry in the notifications dropdown. Click it to go to your profile, or dismiss it with the x.',
 			url: `/${$profile.instance}/u/${$profile.username}`,
 			community: $profile.instance,
-			kind: 'milestone',
 			key: `test:${Date.now()}`
 		});
 		createAutoExpireToast({ message: 'Test notification sent — check the bell dropdown in the header.' });

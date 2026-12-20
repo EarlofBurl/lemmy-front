@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
 	defaultSortOptionsFor,
 	defaultSortValueFor,
+	effectiveInboxListing,
+	inboxListingsFor,
+	InboxListings,
 	InboxTypes,
 	MainFeedListingOptions,
 	postSortOptionsFor
@@ -39,6 +42,32 @@ describe('inbox message status buttons', () => {
 		expect(InboxTypes).toEqual([
 			{ value: 'All', label: 'Inbox' },
 			{ value: 'Unread', label: 'Unread' }
+		]);
+	});
+});
+
+describe('inbox upvote milestone opt-in', () => {
+	it('hides Upvotes and normalizes its URL only while disabled', () => {
+		expect(inboxListingsFor(false).map((option) => option.value)).toEqual(['All', 'Replies', 'Mentions', 'Messages']);
+		expect(inboxListingsFor(true).map((option) => option.value)).toEqual([
+			'All',
+			'Replies',
+			'Mentions',
+			'Messages',
+			'Upvotes'
+		]);
+		expect(effectiveInboxListing('Upvotes', false)).toBe('All');
+		expect(effectiveInboxListing('Upvotes', true)).toBe('Upvotes');
+		expect(effectiveInboxListing('Replies', false)).toBe('Replies');
+	});
+
+	it('preserves all standard listing values and labels', () => {
+		expect(InboxListings).toEqual([
+			{ value: 'All', label: 'All' },
+			{ value: 'Replies', label: 'Replies' },
+			{ value: 'Mentions', label: 'Mentions' },
+			{ value: 'Messages', label: 'Messages' },
+			{ value: 'Upvotes', label: 'Upvotes' }
 		]);
 	});
 });

@@ -114,6 +114,8 @@ export interface AlexandriteSettings {
 	fontScale: number;
 	// OS notifications (desktop) / browser notifications (web) when unread items arrive
 	notificationsEnabled: boolean;
+	// optional local upvote milestone history and in-app notifications
+	upvoteMilestoneNotifications: boolean;
 }
 
 const probablyMobile = window.innerWidth < 800;
@@ -146,7 +148,8 @@ export const AlexandriteSettingsDefaults: AlexandriteSettings = {
 	markReadOnOpen: true,
 	cardWidth: 50,
 	fontScale: 100,
-	notificationsEnabled: true
+	notificationsEnabled: true,
+	upvoteMilestoneNotifications: false
 };
 
 export type AlexandriteSettingsStores = {
