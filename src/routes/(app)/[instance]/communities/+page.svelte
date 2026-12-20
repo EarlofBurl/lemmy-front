@@ -1,26 +1,123 @@
+<style>
+	.communities-toolbar {
+		box-sizing: border-box;
+		width: 100%;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+		align-items: center;
+		gap: 1rem;
+	}
+	.communities-filter-form {
+		display: contents;
+	}
+	.communities-sort {
+		grid-column: 1;
+		grid-row: 1;
+		justify-self: start;
+		min-width: 0;
+	}
+	.communities-listing {
+		grid-column: 2;
+		grid-row: 1;
+		justify-self: center;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+		min-width: 0;
+	}
+	.communities-search {
+		grid-column: 3;
+		grid-row: 1;
+		justify-self: end;
+		min-width: 0;
+		white-space: nowrap;
+	}
+	.communities-search-mobile {
+		display: none;
+	}
+	@media (max-width: 700px) {
+		.communities-toolbar {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.communities-sort {
+			grid-column: 1;
+			grid-row: 1;
+		}
+		.communities-search {
+			grid-column: 2;
+			grid-row: 1;
+		}
+		.communities-search-desktop {
+			display: none;
+		}
+		.communities-search-mobile {
+			display: inline;
+		}
+		.communities-listing {
+			grid-column: 1 / -1;
+			grid-row: 2;
+			justify-self: center;
+		}
+	}
+	@media (max-width: 400px) {
+		.communities-sort {
+			grid-column: 1 / -1;
+			grid-row: 1;
+		}
+		.communities-search {
+			grid-column: 1 / -1;
+			grid-row: 2;
+			justify-self: end;
+		}
+		.communities-listing {
+			grid-column: 1 / -1;
+			grid-row: 3;
+		}
+	}
+</style>
+
 <Title title="Communities" />
 <Layout size="medium">
 	<h1 class="px-2 mb-0">Communities</h1>
 
-	<Stack dir="r" justify="between" align="center">
-		<form method="GET" use:navigateOnChange>
-			<section>
-				<Stack gap={4} align="center" cl="p-4" dir="r">
-					<Select value={data.query.listing} name="listing" label="Listing">
-						{#each ListingOptions(loggedIn) as opt}
-							<option value={opt.value}>{opt.label}</option>
-						{/each}
-					</Select>
-					<Select label="Sort" value={data.query.sort} name="sort" required>
-						{#each PostSortOptions as opt}
-							<option value={opt.value}>{opt.label}</option>
-						{/each}
-					</Select>
-				</Stack>
-			</section>
+	<div class="communities-toolbar p-4">
+		<form method="GET" use:navigateOnChange bind:this={formEl} class="communities-filter-form">
+			<div class="communities-sort">
+				<Select label="Sort" value={data.query.sort} name="sort" required>
+					{#each PostSortOptions as opt}
+						<option value={opt.value}>{opt.label}</option>
+					{/each}
+				</Select>
+			</div>
+			<!-- The responsive variants keep keyboard focus in visual order at each breakpoint. -->
+			<a
+				href="/{$profile.instance}/search?type=Communities"
+				class="communities-search communities-search-mobile inline-link"
+			>
+				Search Communities
+			</a>
+			<input type="hidden" name="listing" value={selectedListing} />
+			<div class="communities-listing" role="group" aria-label="Listing">
+				{#each ListingOptions(loggedIn) as opt}
+					<FilterButton
+						data-listing={opt.value}
+						selected={selectedListing === opt.value}
+						on:click={() => selectListing(opt.value)}
+					>
+						{opt.label}
+					</FilterButton>
+				{/each}
+			</div>
 		</form>
-		<a href="/{$profile.instance}/search?type=Communities" class="inline-link">Search Communities</a>
-	</Stack>
+		<a
+			href="/{$profile.instance}/search?type=Communities"
+			class="communities-search communities-search-desktop inline-link"
+		>
+			Search Communities
+		</a>
+	</div>
 
 	<ContentViewProvider store={cvStore}>
 		<VirtualFeed
@@ -45,7 +142,9 @@
 </Layout>
 
 <script lang="ts">
-	import { Stack, Select, Layout } from 'sheodox-ui';
+	import { Select, Layout } from 'sheodox-ui';
+	import { tick } from 'svelte';
+	import FilterButton from '$lib/FilterButton.svelte';
 	import CommunityCard from '$lib/CommunityCard.svelte';
 	import { ListingOptions, PostSortOptions } from '$lib/feed-filters';
 	import VirtualFeed from '$lib/VirtualFeed.svelte';
@@ -63,6 +162,10 @@
 
 	export let data;
 
+	$: selectedListing = data.query.listing as string;
+
+	let formEl: HTMLFormElement;
+
 	const cvStore = createContentViewStore();
 
 	let loadingContent = false,
@@ -75,6 +178,15 @@
 		cvStore.clear();
 		// load the first page of data
 		more();
+	}
+
+	async function selectListing(listing: string) {
+		if (listing === selectedListing) {
+			return;
+		}
+		selectedListing = listing;
+		await tick();
+		formEl.dispatchEvent(new Event('change', { bubbles: true }));
 	}
 
 	function initFeed(data: PageData) {
