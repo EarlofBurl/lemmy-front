@@ -14,8 +14,12 @@
 		max-width: 95vw;
 		max-height: 95vh;
 		transform-origin: center center;
-		cursor: grab;
 		user-select: none;
+		-webkit-user-drag: none;
+	}
+	.lightbox-img.can-pan {
+		cursor: grab;
+		touch-action: none;
 	}
 	.lightbox-img.dragging {
 		cursor: grabbing;
@@ -63,14 +67,18 @@
 			{src}
 			alt=""
 			class="lightbox-img"
+			class:can-pan={scale > 1}
 			class:dragging
+			draggable={false}
 			style="transform: translate({panX}px, {panY}px) scale({scale});"
 			on:click|stopPropagation
+			on:dragstart|preventDefault
 			on:wheel|preventDefault={onWheel}
 			on:pointerdown={onPointerDown}
 			on:pointermove={onPointerMove}
 			on:pointerup={onPointerUp}
 			on:pointercancel={onPointerUp}
+			on:lostpointercapture={onPointerUp}
 		/>
 	</div>
 </Portal>
@@ -89,6 +97,7 @@
 	let panX = 0;
 	let panY = 0;
 	let dragging = false;
+	let activePointerId: number | undefined;
 	let lastX = 0;
 	let lastY = 0;
 	let releaseScrollLock: (() => void) | undefined;
@@ -125,24 +134,37 @@
 		}
 	}
 	function onPointerDown(e: PointerEvent) {
-		if (scale <= 1) {
+		if (scale <= 1 || activePointerId !== undefined || (e.pointerType === 'mouse' && e.button !== 0)) {
 			return;
 		}
+		e.preventDefault();
+		const image = e.currentTarget as HTMLImageElement;
+		image.setPointerCapture(e.pointerId);
+		activePointerId = e.pointerId;
 		dragging = true;
 		lastX = e.clientX;
 		lastY = e.clientY;
 	}
 	function onPointerMove(e: PointerEvent) {
-		if (!dragging) {
+		if (!dragging || e.pointerId !== activePointerId) {
 			return;
 		}
+		e.preventDefault();
 		panX += e.clientX - lastX;
 		panY += e.clientY - lastY;
 		lastX = e.clientX;
 		lastY = e.clientY;
 	}
-	function onPointerUp() {
+	function onPointerUp(e: PointerEvent) {
+		if (e.pointerId !== activePointerId) {
+			return;
+		}
+		const image = e.currentTarget as HTMLImageElement;
 		dragging = false;
+		activePointerId = undefined;
+		if (image.hasPointerCapture(e.pointerId)) {
+			image.releasePointerCapture(e.pointerId);
+		}
 	}
 
 	function onDocKeydown(e: KeyboardEvent) {
