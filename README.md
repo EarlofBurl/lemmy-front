@@ -91,7 +91,7 @@ docker run -d --name fedi-front --restart unless-stopped \
   ghcr.io/earlofburl/lemmy-front:latest
 ```
 
-Open `http://localhost:8536`. The login page suggests both Lemmy and PieFed instances; you can also enter any supported host manually. `latest` tracks the newest release, or pin this release with `ghcr.io/earlofburl/lemmy-front:desktop-v0.1.10`. See [Deployment](#deployment) for building from source, Docker Compose, the optional auth gate and all environment variables.
+Open `http://localhost:8536`. The login page suggests both Lemmy and PieFed instances; you can also enter any supported host manually. `latest` tracks the newest release, or pin this release with `ghcr.io/earlofburl/lemmy-front:desktop-v0.1.11`. See [Deployment](#deployment) for building from source, Docker Compose, the optional auth gate and all environment variables.
 
 ### Desktop
 
