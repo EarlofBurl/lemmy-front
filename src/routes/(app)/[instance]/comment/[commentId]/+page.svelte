@@ -6,6 +6,7 @@
 			{#if content?.type === 'post'}
 				<PostPage
 					postView={content.view}
+					profileId={data.profileId}
 					initialCommentViews={data.commentViews}
 					rootCommentId={data.commentId}
 					centered

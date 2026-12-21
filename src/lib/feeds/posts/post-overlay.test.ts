@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { closeOverlayBeforeNavigation, createOverlayMouseBackHandler, isMouseBackButton } from './post-overlay';
+import { get } from 'svelte/store';
+import {
+	closeOverlayBeforeNavigation,
+	createOverlayMouseBackHandler,
+	isMouseBackButton,
+	postOverlayOpen,
+	resetPostOverlay
+} from './post-overlay';
 
 describe('overlay mouse Back handling', () => {
 	it('recognizes the physical Back button as button 3', () => {
@@ -63,5 +70,13 @@ describe('overlay navigation ordering', () => {
 		expect(closeOverlayBeforeNavigation(null, record, close)).toBe(false);
 		expect(record).not.toHaveBeenCalled();
 		expect(close).not.toHaveBeenCalled();
+	});
+});
+
+describe('overlay state reset', () => {
+	it('clears the global open flag for feed destroy and profile changes', () => {
+		postOverlayOpen.set(true);
+		resetPostOverlay();
+		expect(get(postOverlayOpen)).toBe(false);
 	});
 });

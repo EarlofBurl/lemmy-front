@@ -99,7 +99,7 @@
 		more();
 	}
 
-	function initFeed(data: PageData, startPage = 1, loadedIds?: Set<number>) {
+	function initFeed(data: PageData, startPage = 1, loadedIds?: Set<string>) {
 		if (communityView.blocked) {
 			endOfFeed = true;
 			return;

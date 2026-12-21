@@ -22,7 +22,11 @@
 		{#if isRead}
 			<Tooltip>
 				<span slot="tooltip">Read - click to mark as unread</span>
-				<button class="post-read-indicator" class:small on:click={() => setPostRead(postView.post.id, false)}>
+				<button
+					class="post-read-indicator"
+					class:small
+					on:click={() => setPostRead(postView.post.id, false, profileId)}
+				>
 					<Icon icon="eye" />
 					<span class="sr-only">Read - click to mark as unread</span>
 				</button>
@@ -200,6 +204,7 @@
 	import { profile } from '$lib/profiles/profiles';
 	import { getContentViewStore, postViewToContentView } from '$lib/content-views';
 	import { getModActionPending, getModContext } from '$lib/mod/mod-context';
+	import { createModeratorActions, createModlogActions } from '$lib/moderation-actions';
 	import { getPostPath, nameAtInstance } from '$lib/nav-utils';
 	import PostVoteButtons from './PostVoteButtons.svelte';
 	import { createEventDispatcher, onDestroy } from 'svelte';
@@ -211,6 +216,7 @@
 	import { getSoftwareProfile, normalizeHost, profileHasCapability, softwareProfiles } from '$lib/piefed/software';
 
 	export let postView: PostView;
+	export let profileId: string | undefined = undefined;
 	export let readOnly = false;
 	export let supportsOverlay = true;
 	export let expandPostContent: boolean;
@@ -457,7 +463,7 @@
 			options.push({
 				text: isRead ? 'Mark as unread' : 'Mark as read',
 				icon: isRead ? 'eye-slash' : 'eye',
-				click: () => setPostRead(postView.post.id, !isRead)
+				click: () => setPostRead(postView.post.id, !isRead, profileId)
 			});
 		}
 		if (loggedIn && !isMyPost) {
@@ -511,26 +517,20 @@
 				icon: postView.post.locked ? 'lock-open' : 'lock',
 				busy: $lockPending
 			});
-			options.push({
-				text: 'Mod - ' + (postView.post.removed ? 'Restore' : 'Remove'),
-				click: onRemovePost,
-				icon: postView.post.removed ? 'recycle' : 'trash-can',
-				busy: $removePending
-			});
-			options.push({
-				text: 'Mod - ' + (postView.creator_banned_from_community ? 'Unban' : 'Ban'),
-				click: onBan,
-				icon: postView.creator_banned_from_community ? 'check' : 'ban',
-				busy: $banPending
-			});
-
-			options.push({
-				text: `Mod - ${postMadeByModerator ? 'Remove mod' : 'Add mod'}`,
-				icon: postMadeByModerator ? 'user-minus' : 'user-plus',
-				click: onModAdd,
-				busy: $modAddPending,
-				disabled: moderatorsUnknown
-			});
+			options.push(
+				...createModeratorActions({
+					removed: postView.post.removed,
+					banned: postView.creator_banned_from_community,
+					madeByModerator: !!postMadeByModerator,
+					moderatorsUnknown,
+					removeBusy: $removePending,
+					banBusy: $banPending,
+					modAddBusy: $modAddPending,
+					onRemove: onRemovePost,
+					onBan,
+					onModAdd
+				})
+			);
 		}
 
 		if (loggedIn && isAdminOfCommunity) {
@@ -542,22 +542,18 @@
 			});
 		}
 
-		if (isCommunityModerator || isAdmin) {
-			const warn = isCommunityModerator ? $showModlogWarningModerated : $showModlogWarning,
-				modlogBase = `/${$profile.instance}/modlog${warn ? '' : '/view'}`;
-
-			options.push({
-				text: `Mod - View user modlog in /c/${postView.community.name}`,
-				href: modlogBase + `?community=${postView.community.id}&target=${postView.creator.id}`,
-				icon: 'shield-halved'
-			});
-
-			options.push({
-				text: `Mod - View user modlog`,
-				href: modlogBase + `?target=${postView.creator.id}`,
-				icon: 'shield-halved'
-			});
-		}
+		options.push(
+			...createModlogActions({
+				instance: $profile.instance,
+				communityId: postView.community.id,
+				communityName: postView.community.name,
+				creatorId: postView.creator.id,
+				isCommunityModerator,
+				isAdmin,
+				warningModerated: $showModlogWarningModerated,
+				warningAdmin: $showModlogWarning
+			})
+		);
 
 		overflowMenuOptions = options;
 	}

@@ -6,96 +6,28 @@
 		flex: 1;
 		overflow: auto;
 	}
-	.inbox-toolbar {
-		position: sticky;
-		top: 0;
-		z-index: 30;
-		box-sizing: border-box;
-		width: 100%;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	.inbox-filters,
+	.inbox-actions {
+		display: flex;
 		align-items: center;
-		gap: 1rem;
-		background: var(--sx-gray-875);
-	}
-	.inbox-filter-form {
-		display: contents;
+		flex-wrap: wrap;
+		min-width: 0;
 	}
 	.inbox-filters {
-		grid-column: 1;
-		grid-row: 1;
-		justify-self: start;
-		display: flex;
-		align-items: center;
 		justify-content: flex-start;
-		flex-wrap: wrap;
 		gap: 1rem;
-		min-width: 0;
-	}
-	.inbox-listing,
-	.inbox-sort {
-		min-width: 0;
 	}
 	.inbox-actions {
-		grid-column: 2;
-		grid-row: 1;
-		justify-self: center;
-		display: flex;
-		align-items: center;
 		justify-content: center;
-		flex-wrap: wrap;
 		gap: 0.25rem;
-		min-width: 0;
 	}
-	.inbox-actions :global(.button) {
-		margin: 0;
-		white-space: nowrap;
-	}
-	.inbox-mark-read {
-		grid-column: 3;
-		grid-row: 1;
-		justify-self: end;
-		min-width: 0;
-	}
+	.inbox-actions :global(.button),
 	.inbox-mark-read :global(.button) {
 		margin: 0;
 		white-space: nowrap;
 	}
 	.inbox-content {
 		min-width: 0;
-	}
-	@media (max-width: 700px) {
-		.inbox-toolbar {
-			grid-template-columns: minmax(0, 1fr) auto;
-		}
-		.inbox-filters {
-			grid-column: 1;
-			grid-row: 1;
-		}
-		.inbox-mark-read {
-			grid-column: 2;
-			grid-row: 1;
-		}
-		.inbox-actions {
-			grid-column: 1 / -1;
-			grid-row: 2;
-			justify-self: center;
-		}
-	}
-	@media (max-width: 400px) {
-		.inbox-filters {
-			grid-column: 1 / -1;
-			grid-row: 1;
-		}
-		.inbox-mark-read {
-			grid-column: 1 / -1;
-			grid-row: 2;
-			justify-self: end;
-		}
-		.inbox-actions {
-			grid-column: 1 / -1;
-			grid-row: 3;
-		}
 	}
 	.upvotes-hint {
 		opacity: 0.7;
@@ -109,11 +41,11 @@
 <!-- Focus the main scroll area so keyboard scrolling works immediately. -->
 <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
 <div class="inbox-page f-1 virtual-feed-scroll-container default-focus-area" tabindex={0} use:focus>
-	<h1 class="inbox-title">Inbox</h1>
+	<h1>Inbox</h1>
 	<Stack dir="column" gap={1}>
-		<div class="inbox-toolbar p-4">
-			<form method="GET" use:navigateOnChange bind:this={formEl} class="inbox-filter-form">
-				<div class="inbox-filters">
+		<FilterToolbar cl="p-4" sticky columns={upvotesMode ? 'one' : 'three'}>
+			<form method="GET" use:navigateOnChange bind:this={formEl} class="filter-form">
+				<div class="filter-start inbox-filters">
 					<div class="inbox-listing">
 						<Select name="listing" value={listing} label="Listing">
 							{#each availableInboxListings as opt}
@@ -133,7 +65,7 @@
 				</div>
 				{#if !upvotesMode}
 					<input type="hidden" name="type" value={queryType} />
-					<div class="inbox-actions" role="group" aria-label="Message status">
+					<div class="filter-center inbox-actions" role="group" aria-label="Message status">
 						{#each InboxTypes as opt}
 							<FilterButton
 								data-inbox-type={opt.value}
@@ -144,7 +76,7 @@
 							</FilterButton>
 						{/each}
 					</div>
-					<div class="inbox-mark-read">
+					<div class="filter-end inbox-mark-read">
 						<BusyButton
 							type="button"
 							cl="button secondary mark-all-read"
@@ -155,7 +87,7 @@
 					</div>
 				{/if}
 			</form>
-		</div>
+		</FilterToolbar>
 		<div class="inbox-content">
 			{#if upvotesMode}
 				<Stack dir="c" gap={2} cl="p-2">
@@ -241,6 +173,8 @@
 	import PrivateMessage from '$lib/PrivateMessage.svelte';
 	import BusyButton from '$lib/BusyButton.svelte';
 	import FilterButton from '$lib/FilterButton.svelte';
+	import FilterToolbar from '$lib/FilterToolbar.svelte';
+	import { selectFilterAndNavigate } from '$lib/filter-navigation';
 	import ContentViewProvider from '$lib/ContentViewProvider.svelte';
 	import InboxMilestone from '$lib/InboxMilestone.svelte';
 	import InboxReadButton from '$lib/InboxReadButton.svelte';
@@ -273,7 +207,6 @@
 		replyViewToContentView
 	} from '$lib/content-views';
 	import { profile } from '$lib/profiles/profiles';
-	import { tick } from 'svelte';
 
 	export let data;
 
@@ -285,6 +218,7 @@
 	const { upvoteMilestoneNotifications } = getSettingsContext();
 	$: client = $profile.client;
 	$: jwt = $profile.jwt;
+	$: canAccessInbox = data.profileId === $profile.id;
 
 	const cvStore = createContentViewStore();
 
@@ -319,6 +253,9 @@
 		loader: ReturnType<typeof initFeed>;
 
 	$: refreshState = createStatefulAction<void>(async () => {
+		if (!canAccessInbox) {
+			return;
+		}
 		checkUnread();
 		loader = initFeed(data);
 		cvStore.clear();
@@ -333,35 +270,51 @@
 	}
 
 	$: markAllReadState = createStatefulAction(async () => {
-		if (jwt) {
-			await client.markAllAsRead();
+		if (!canAccessInbox) {
+			return;
 		}
-		markAllNotificationsRead(
-			notificationAccountScope($profile.instance, $profile.username),
-			$upvoteMilestoneNotifications
-		);
+		const requestProfileId = $profile.id,
+			requestDataProfileId = data.profileId,
+			requestClient = client,
+			requestJwt = jwt,
+			requestScope = notificationAccountScope($profile.instance, $profile.username);
+		if (requestJwt) {
+			await requestClient.markAllAsRead();
+		}
+		if (requestProfileId !== $profile.id || requestDataProfileId !== data.profileId) {
+			return;
+		}
+		markAllNotificationsRead(requestScope, $upvoteMilestoneNotifications);
 		invalidateAll();
 		checkUnread();
 	});
 
 	$: {
 		checkUnread();
-		if (!upvotesMode) {
-			loader = initFeed(data);
-			// load the first page of data
-			more();
+		if (canAccessInbox) {
+			if (!upvotesMode) {
+				loader = initFeed(data);
+				// load the first page of data
+				more();
+			}
+		} else {
+			// Do not leave the previous account's inbox visible while the
+			// invalidated route is loading the newly selected account.
+			cvStore.clear();
+			loadingContent = false;
+			loadingContentFailed = false;
+			endOfFeed = false;
 		}
 	}
 
 	type InboxData = Awaited<ReturnType<typeof fetchInboxPage>>;
 
-	async function selectType(type: string) {
-		if (type === queryType) {
-			return;
-		}
-		queryType = type;
-		await tick();
+	function navigateFilters() {
 		formEl.dispatchEvent(new Event('change', { bubbles: true }));
+	}
+
+	function selectType(type: string) {
+		return selectFilterAndNavigate(queryType, type, (value) => (queryType = value), navigateFilters);
 	}
 
 	async function onGotoInbox() {
@@ -369,9 +322,12 @@
 	}
 
 	function initFeed(data: PageData) {
+		const requestClient = client,
+			requestJwt = jwt,
+			requestProfileId = data.profileId;
 		const newLoader = feedLoader<InboxData>(
 			async (page) => {
-				return await fetchInboxPage(page, data);
+				return await fetchInboxPage(page, data, requestClient, requestJwt, requestProfileId);
 			},
 			(res) => (res ? res.replies.length + res.mentions.length + res.messages.length : 0)
 		);
@@ -384,25 +340,31 @@
 		return newLoader;
 	}
 
-	async function fetchInboxPage(page: number, data: PageData) {
-		if (!jwt) {
+	async function fetchInboxPage(
+		page: number,
+		pageData: PageData,
+		requestClient: typeof client,
+		requestJwt: typeof jwt,
+		requestProfileId: string
+	) {
+		if (!requestJwt || requestProfileId !== $profile.id || data.profileId !== requestProfileId) {
 			return;
 		}
 
 		const form = {
-			sort: data.query.sort as CommentSortType,
-			unread_only: data.query.type === 'Unread',
+			sort: pageData.query.sort as CommentSortType,
+			unread_only: pageData.query.type === 'Unread',
 			page,
 			limit: 20
 		};
 
-		const feedListing = effectiveInboxListing(data.query.listing, $upvoteMilestoneNotifications),
+		const feedListing = effectiveInboxListing(pageData.query.listing, $upvoteMilestoneNotifications),
 			isListing = (option: string) => feedListing === option || feedListing === 'All';
 
 		const [replies, mentions, messages] = await Promise.all([
-			isListing('Replies') ? client.getReplies(form).then((c) => c.replies) : [],
-			isListing('Mentions') ? client.getPersonMentions(form).then((c) => c.mentions) : [],
-			isListing('Messages') ? client.getPrivateMessages(form).then((c) => c.private_messages) : []
+			isListing('Replies') ? requestClient.getReplies(form).then((c) => c.replies) : [],
+			isListing('Mentions') ? requestClient.getPersonMentions(form).then((c) => c.mentions) : [],
+			isListing('Messages') ? requestClient.getPrivateMessages(form).then((c) => c.private_messages) : []
 		]);
 
 		return {
@@ -410,27 +372,38 @@
 			mentions,
 			messages,
 			listing: feedListing,
-			sort: data.query.sort
+			sort: pageData.query.sort
 		};
 	}
 
 	async function more() {
-		if (upvotesMode || endOfFeed || loadingContent) {
+		if (upvotesMode || !canAccessInbox || endOfFeed || loadingContent) {
 			return;
 		}
 		loadingContent = true;
 
 		const qs = location.search,
-			requestLoader = loader;
+			requestLoader = loader,
+			requestProfileId = $profile.id,
+			requestDataProfileId = data.profileId;
 		const feedData = (await requestLoader.next()).value;
-		if (qs === location.search && requestLoader === loader) {
+		const current =
+			qs === location.search &&
+			requestLoader === loader &&
+			requestProfileId === $profile.id &&
+			requestDataProfileId === data.profileId &&
+			canAccessInbox;
+		// A stale loader must not clear a newer request's loading flag. If this
+		// loader is still current, release the flag even when its result is stale.
+		if (requestLoader === loader) {
+			loadingContent = false;
+		}
+		if (current) {
 			loadingContentFailed = feedData.error;
 			endOfFeed = feedData.endOfFeed;
 			if (!feedData.error && feedData.response) {
 				cvStore.append(getContentViews(feedData.response));
 			}
-
-			loadingContent = false;
 		}
 	}
 

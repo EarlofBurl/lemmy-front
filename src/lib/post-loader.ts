@@ -2,6 +2,7 @@ import type { CommentView, PostView } from 'lemmy-js-client';
 import type { ApiFeedLoad } from './feed-query';
 import { postViewToContentView, type ContentView, commentViewToContentView } from './content-views';
 import { parseDate } from './utils';
+import { feedItemKey } from './feed-item-key';
 
 interface MorePage<T> {
 	error: boolean;
@@ -80,17 +81,19 @@ interface PostCommentFeedLoaderOpts {
 	queryFn: (pageNumber: number) => Promise<ApiFeedLoad>;
 	// used when restoring a cached feed, so paging continues after the cached items
 	startPage?: number;
-	loadedIds?: Set<number>;
+	loadedIds?: Set<string>;
 }
 interface PostCommentFeed {
 	contentViews: ContentView[];
 	error: boolean;
 	endOfFeed: boolean;
 }
-export async function* postCommentFeedLoader(opts: PostCommentFeedLoaderOpts): AsyncGenerator<PostCommentFeed> {
+export async function* postCommentFeedLoader(
+	opts: PostCommentFeedLoaderOpts
+): AsyncGenerator<PostCommentFeed, PostCommentFeed> {
 	// filter out already loaded items so subsequent pages don't show duplicates of pages changed
 	// since the last page load
-	const loadedIds = opts.loadedIds ?? new Set<number>();
+	const loadedIds = opts.loadedIds ?? new Set<string>();
 
 	const postLoader = feedLoader<ApiFeedLoad>(opts.queryFn, (res) => res.rawPostCount, opts.startPage),
 		commentLoader = feedLoader<ApiFeedLoad>(opts.queryFn, (res) => res.rawCommentCount, opts.startPage);
@@ -100,10 +103,10 @@ export async function* postCommentFeedLoader(opts: PostCommentFeedLoaderOpts): A
 	while (!endOfFeed) {
 		if (opts.type === 'Posts') {
 			const more = (await postLoader.next()).value,
-				newItems = more.response?.postViews.filter((p) => !loadedIds.has(p.post.id)) || [];
+				newItems = more.response?.postViews.filter((p) => !loadedIds.has(feedItemKey('post', p.post.id))) || [];
 			endOfFeed = more.endOfFeed;
 
-			newItems.forEach((pv) => loadedIds.add(pv.post.id));
+			newItems.forEach((pv) => loadedIds.add(feedItemKey('post', pv.post.id)));
 
 			yield {
 				contentViews: getContentViews(newItems, []),
@@ -112,10 +115,11 @@ export async function* postCommentFeedLoader(opts: PostCommentFeedLoaderOpts): A
 			};
 		} else {
 			const more = (await commentLoader.next()).value,
-				newItems = more.response?.commentViews.filter((p) => !loadedIds.has(p.comment.id)) || [];
+				newItems =
+					more.response?.commentViews.filter((p) => !loadedIds.has(feedItemKey('comment', p.comment.id))) || [];
 			endOfFeed = more.endOfFeed;
 
-			newItems.forEach((pv) => loadedIds.add(pv.post.id));
+			newItems.forEach((pv) => loadedIds.add(feedItemKey('comment', pv.comment.id)));
 
 			yield {
 				contentViews: getContentViews([], newItems),
@@ -126,8 +130,7 @@ export async function* postCommentFeedLoader(opts: PostCommentFeedLoaderOpts): A
 	}
 
 	return {
-		postViews: [],
-		commentViews: [],
+		contentViews: [],
 		error: false,
 		endOfFeed: true
 	};
@@ -138,10 +141,12 @@ interface UserFeed {
 	error: boolean;
 	endOfFeed: boolean;
 }
-export async function* userFeedLoader(opts: PostCommentFeedLoaderOpts & { sort: string }): AsyncGenerator<UserFeed> {
+export async function* userFeedLoader(
+	opts: PostCommentFeedLoaderOpts & { sort: string }
+): AsyncGenerator<UserFeed, UserFeed> {
 	// filter out already loaded items so subsequent pages don't show duplicates of pages changed
 	// since the last page load
-	const loadedIds = opts.loadedIds ?? new Set<number>();
+	const loadedIds = opts.loadedIds ?? new Set<string>();
 
 	const userDataLoader = feedLoader<ApiFeedLoad>(
 		opts.queryFn,
@@ -155,12 +160,12 @@ export async function* userFeedLoader(opts: PostCommentFeedLoaderOpts & { sort: 
 
 	while (!endOfFeed) {
 		const more = (await userDataLoader.next()).value,
-			newPosts = more.response?.postViews.filter((p) => !loadedIds.has(p.post.id)),
-			newComments = more.response?.commentViews.filter((p) => !loadedIds.has(p.comment.id));
+			newPosts = more.response?.postViews.filter((p) => !loadedIds.has(feedItemKey('post', p.post.id))),
+			newComments = more.response?.commentViews.filter((p) => !loadedIds.has(feedItemKey('comment', p.comment.id)));
 		endOfFeed = more.endOfFeed;
 
-		newPosts?.forEach((pv) => loadedIds.add(pv.post.id));
-		newComments?.forEach((pv) => loadedIds.add(pv.comment.id));
+		newPosts?.forEach((pv) => loadedIds.add(feedItemKey('post', pv.post.id)));
+		newComments?.forEach((pv) => loadedIds.add(feedItemKey('comment', pv.comment.id)));
 
 		yield {
 			contentViews: getContentViews(newPosts || [], newComments || [], opts.type, opts.sort),

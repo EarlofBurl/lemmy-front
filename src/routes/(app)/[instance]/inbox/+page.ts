@@ -1,7 +1,9 @@
 import type { PageLoad } from './$types';
 
-export const load = (async ({ url }) => {
+export const load = (async ({ url, parent }) => {
+	const { profileId } = await parent();
 	return {
+		profileId,
 		query: {
 			type: url.searchParams.get('type') || 'Unread',
 			listing: url.searchParams.get('listing') || 'All',

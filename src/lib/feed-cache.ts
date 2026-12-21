@@ -1,5 +1,6 @@
 import { browser } from '$app/environment';
 import type { ContentView } from './content-views';
+import { feedItemKey } from './feed-item-key';
 
 /*
  * Client-side cache for feed contents and scroll positions, keyed by the
@@ -63,14 +64,19 @@ export function setCachedFeed(key: string, items: ContentView[], endOfFeed: bool
 	feedCache.set(key, { items, endOfFeed, savedAt: Date.now() });
 }
 
+/** Force the next feed restoration to fetch fresh data instead of using the timeline cache. */
+export function clearFeedCache() {
+	feedCache.clear();
+}
+
 // feed pages load 50 items per page (see feed-query.ts), used to continue
 // paging after the cached items when restoring a feed
 export const FEED_PAGE_SIZE = 50;
 
-export function cachedFeedStart(items: ContentView[]): { startPage: number; loadedIds: Set<number> } {
+export function cachedFeedStart(items: ContentView[]): { startPage: number; loadedIds: Set<string> } {
 	return {
 		startPage: Math.floor(items.length / FEED_PAGE_SIZE) + 1,
-		loadedIds: new Set<number>(items.map((cv) => cv.id))
+		loadedIds: new Set<string>(items.map((cv) => feedItemKey(cv.type, cv.id)))
 	};
 }
 

@@ -1,25 +1,5 @@
 <style>
-	.communities-toolbar {
-		box-sizing: border-box;
-		width: 100%;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-		align-items: center;
-		gap: 1rem;
-	}
-	.communities-filter-form {
-		display: contents;
-	}
-	.communities-sort {
-		grid-column: 1;
-		grid-row: 1;
-		justify-self: start;
-		min-width: 0;
-	}
 	.communities-listing {
-		grid-column: 2;
-		grid-row: 1;
-		justify-self: center;
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -28,9 +8,6 @@
 		min-width: 0;
 	}
 	.communities-search {
-		grid-column: 3;
-		grid-row: 1;
-		justify-self: end;
 		min-width: 0;
 		white-space: nowrap;
 	}
@@ -38,42 +15,11 @@
 		display: none;
 	}
 	@media (max-width: 700px) {
-		.communities-toolbar {
-			grid-template-columns: minmax(0, 1fr) auto;
-		}
-		.communities-sort {
-			grid-column: 1;
-			grid-row: 1;
-		}
-		.communities-search {
-			grid-column: 2;
-			grid-row: 1;
-		}
 		.communities-search-desktop {
 			display: none;
 		}
 		.communities-search-mobile {
 			display: inline;
-		}
-		.communities-listing {
-			grid-column: 1 / -1;
-			grid-row: 2;
-			justify-self: center;
-		}
-	}
-	@media (max-width: 400px) {
-		.communities-sort {
-			grid-column: 1 / -1;
-			grid-row: 1;
-		}
-		.communities-search {
-			grid-column: 1 / -1;
-			grid-row: 2;
-			justify-self: end;
-		}
-		.communities-listing {
-			grid-column: 1 / -1;
-			grid-row: 3;
 		}
 	}
 </style>
@@ -82,9 +28,9 @@
 <Layout size="medium">
 	<h1 class="px-2 mb-0">Communities</h1>
 
-	<div class="communities-toolbar p-4">
-		<form method="GET" use:navigateOnChange bind:this={formEl} class="communities-filter-form">
-			<div class="communities-sort">
+	<FilterToolbar cl="p-4">
+		<form method="GET" use:navigateOnChange bind:this={formEl} class="filter-form">
+			<div class="filter-start communities-sort">
 				<Select label="Sort" value={data.query.sort} name="sort" required>
 					{#each PostSortOptions as opt}
 						<option value={opt.value}>{opt.label}</option>
@@ -94,12 +40,12 @@
 			<!-- The responsive variants keep keyboard focus in visual order at each breakpoint. -->
 			<a
 				href="/{$profile.instance}/search?type=Communities"
-				class="communities-search communities-search-mobile inline-link"
+				class="filter-end communities-search communities-search-mobile inline-link"
 			>
 				Search Communities
 			</a>
 			<input type="hidden" name="listing" value={selectedListing} />
-			<div class="communities-listing" role="group" aria-label="Listing">
+			<div class="filter-center communities-listing" role="group" aria-label="Listing">
 				{#each ListingOptions(loggedIn) as opt}
 					<FilterButton
 						data-listing={opt.value}
@@ -113,11 +59,11 @@
 		</form>
 		<a
 			href="/{$profile.instance}/search?type=Communities"
-			class="communities-search communities-search-desktop inline-link"
+			class="filter-end communities-search communities-search-desktop inline-link"
 		>
 			Search Communities
 		</a>
-	</div>
+	</FilterToolbar>
 
 	<ContentViewProvider store={cvStore}>
 		<VirtualFeed
@@ -143,8 +89,9 @@
 
 <script lang="ts">
 	import { Select, Layout } from 'sheodox-ui';
-	import { tick } from 'svelte';
 	import FilterButton from '$lib/FilterButton.svelte';
+	import FilterToolbar from '$lib/FilterToolbar.svelte';
+	import { selectFilterAndNavigate } from '$lib/filter-navigation';
 	import CommunityCard from '$lib/CommunityCard.svelte';
 	import { ListingOptions, PostSortOptions } from '$lib/feed-filters';
 	import VirtualFeed from '$lib/VirtualFeed.svelte';
@@ -180,14 +127,15 @@
 		more();
 	}
 
-	async function selectListing(listing: string) {
-		if (listing === selectedListing) {
-			return;
-		}
-		selectedListing = listing;
-		await tick();
+	function navigateFilters() {
 		formEl.dispatchEvent(new Event('change', { bubbles: true }));
 	}
+
+	function selectListing(listing: string) {
+		return selectFilterAndNavigate(selectedListing, listing, (value) => (selectedListing = value), navigateFilters);
+	}
+
+	let loadedCommunityIds = new Set<number>();
 
 	function initFeed(data: PageData) {
 		const newLoader = feedLoader<CommunityView[]>(
@@ -207,11 +155,10 @@
 		loadingContent = false;
 		loadingContentFailed = false;
 		endOfFeed = false;
+		loadedCommunityIds = new Set<number>();
 
 		return newLoader;
 	}
-
-	const loadedCommunityIds = new Set<number>();
 
 	async function more() {
 		if (endOfFeed || loadingContent) {
@@ -229,6 +176,7 @@
 				const newPage = more.response.filter((com) => {
 					return !loadedCommunityIds.has(com.community.id);
 				});
+				newPage.forEach((com) => loadedCommunityIds.add(com.community.id));
 				cvStore.append(newPage.map(communityViewToContentView));
 			}
 			loadingContent = false;

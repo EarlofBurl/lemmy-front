@@ -3,94 +3,29 @@
 		outline: 2px solid var(--sx-input-focus-color);
 		outline-offset: -2px;
 	}
-	/* Keep the filter/sort bar visible while scrolling the feed. The virtual
-		feed root carries the full scroll height so this sticky element never
-		runs out of parent height when more posts are loaded. */
-	.toolbar {
-		position: sticky;
-		top: 0;
-		z-index: 30;
-		box-sizing: border-box;
-		width: 100%;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
-		flex-wrap: wrap;
-		background: var(--sx-gray-875);
-	}
-	.toolbar.top-feed,
-	.toolbar.user-feed {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-		flex-wrap: nowrap;
-	}
-	.top-feed-form,
-	.user-feed-form {
-		display: contents;
-	}
-	.toolbar-sort {
-		grid-column: 1;
-		grid-row: 1;
-		justify-self: start;
-		min-width: 0;
-	}
 	.listing-buttons,
 	.type-buttons {
-		grid-column: 2;
-		grid-row: 1;
-		justify-self: center;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		flex-wrap: wrap;
 		gap: 0.25rem;
-		min-width: 0;
 	}
 	.toolbar-layout {
-		grid-column: 3;
-		grid-row: 1;
-		justify-self: end;
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;
 		gap: 0.5rem;
 	}
-	@media (max-width: 700px) {
-		.toolbar.top-feed,
-		.toolbar.user-feed {
-			grid-template-columns: minmax(0, 1fr) auto;
-		}
-		.toolbar-sort {
-			grid-column: 1;
-			grid-row: 1;
-		}
-		.toolbar-layout {
-			grid-column: 2;
-			grid-row: 1;
-		}
-		.listing-buttons,
-		.type-buttons {
-			grid-column: 1 / -1;
-			grid-row: 2;
-			justify-self: center;
-		}
-	}
 </style>
 
 <div class="post-feed f-1">
 	<Stack dir="column" gap={1}>
-		<div class="toolbar p-4" class:top-feed={feedType === 'top'} class:user-feed={feedType === 'user'}>
-			<form
-				method="GET"
-				use:navigateOnChange
-				bind:this={filterForm}
-				class:top-feed-form={feedType === 'top'}
-				class:user-feed-form={feedType === 'user'}
-			>
+		<FilterToolbar cl="p-4" sticky columns={feedType === 'top' || feedType === 'user' ? 'three' : 'two'}>
+			<form method="GET" use:navigateOnChange bind:this={filterForm} class="filter-form">
 				{#if feedType === 'top' || feedType === 'user'}
 					{#if sortOptions}
-						<div class="toolbar-sort">
+						<div class="filter-start">
 							<Select label="Post Sort" bind:value={selectedSort} name="sort" required>
 								{#each sortOptions as opt}
 									<option value={opt.value}>{opt.label}</option>
@@ -104,7 +39,7 @@
 						<input type="hidden" name="type" value={selectedType} />
 					{/if}
 					{#if listingOptions}
-						<div class="listing-buttons" role="group" aria-label="Listing">
+						<div class="filter-center listing-buttons" role="group" aria-label="Listing">
 							{#each listingOptions as opt}
 								<FilterButton
 									data-listing={opt.value}
@@ -118,7 +53,7 @@
 						</div>
 					{/if}
 					{#if typeOptions}
-						<div class="type-buttons" role="group" aria-label="Type">
+						<div class="filter-center type-buttons" role="group" aria-label="Type">
 							{#each typeOptions as opt}
 								<FilterButton
 									data-type={opt.value}
@@ -131,7 +66,7 @@
 						</div>
 					{/if}
 				{:else}
-					<section>
+					<section class="filter-start">
 						<Stack gap={4} align="center" cl="f-wrap" dir="r">
 							{#if typeOptions}
 								<Select bind:value={selectedType} label="Type" name="type">
@@ -158,11 +93,11 @@
 					</section>
 				{/if}
 			</form>
-			<div class="toolbar-layout">
+			<div class="filter-end toolbar-layout">
 				<NsfwBlurToggle />
 				<MiniPostLayoutSelector />
 			</div>
-		</div>
+		</FilterToolbar>
 
 		<div class="p-2" class:layout-card={$postPreviewLayout === 'CARD'}>
 			<!-- use this as a key so the feed resets when changing the view type, as
@@ -184,11 +119,17 @@
 						{@const lastOfList = index + 1 === $cvStore.length}
 						{#if contentView.type === 'post'}
 							<div
-								use:markReadOnScroll={{ postView: contentView.view, store: cvStore, enabled: $markReadOnScrollSetting }}
+								use:markReadOnScroll={{
+									postView: contentView.view,
+									store: cvStore,
+									enabled: $markReadOnScrollSetting,
+									profileId
+								}}
 								class:keyboard-selected={selectedIndex === index}
 							>
 								<PostLayout
 									postView={contentView.view}
+									{profileId}
 									on:overlay
 									on:overlay-comments
 									on:expand-content={onPostExpandContent}
@@ -218,8 +159,9 @@
 
 <script lang="ts">
 	import { Stack, Select } from 'sheodox-ui';
-	import { tick } from 'svelte';
 	import FeedNav from '$lib/FeedNav.svelte';
+	import FilterToolbar from '$lib/FilterToolbar.svelte';
+	import { selectFilterAndNavigate } from '$lib/filter-navigation';
 	import FilterButton from '$lib/FilterButton.svelte';
 	import {
 		NormalFeedTypeOptions,
@@ -247,6 +189,7 @@
 
 	export let isMyFeed = false;
 	export let feedType: FeedType;
+	export let profileId: string;
 	export let loadingContent: boolean;
 	export let loadingContentFailed: boolean;
 	export let endOfFeed: boolean;
@@ -314,21 +257,15 @@
 		}
 	}
 
-	async function selectListing(listing: string) {
-		if (listing === selectedListing) {
-			return;
-		}
-		selectedListing = listing;
-		await tick();
+	function navigateFilters() {
 		filterForm.dispatchEvent(new Event('change', { bubbles: true }));
 	}
 
-	async function selectType(type: string) {
-		if (type === selectedType) {
-			return;
-		}
-		selectedType = type;
-		await tick();
-		filterForm.dispatchEvent(new Event('change', { bubbles: true }));
+	function selectListing(listing: string) {
+		return selectFilterAndNavigate(selectedListing, listing, (value) => (selectedListing = value), navigateFilters);
+	}
+
+	function selectType(type: string) {
+		return selectFilterAndNavigate(selectedType, type, (value) => (selectedType = value), navigateFilters);
 	}
 </script>

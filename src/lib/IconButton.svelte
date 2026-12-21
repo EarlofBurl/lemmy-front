@@ -39,5 +39,5 @@
 	export let icon: string;
 	export let variant: 'regular' | 'solid' = 'solid';
 	export let pressed = false;
-	export let type: 'submit' | 'button' | 'reset' | null | undefined = 'submit';
+	export let type: 'submit' | 'button' | 'reset' | null | undefined = 'button';
 </script>

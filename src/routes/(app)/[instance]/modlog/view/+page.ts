@@ -7,7 +7,7 @@ import type { ModlogActionType } from 'lemmy-js-client';
 const id = (idStr: string | null) => (idStr ? +idStr : undefined);
 
 export const load = (async ({ url }) => {
-	const { client } = get(profile),
+	const { client, instance } = get(profile),
 		communityId = id(url.searchParams.get('community')),
 		moderatorId = id(url.searchParams.get('moderator')),
 		targetId = id(url.searchParams.get('target')),
@@ -41,6 +41,6 @@ export const load = (async ({ url }) => {
 				limit,
 				type_: action
 			})
-			.then(modlogToContentView)
+			.then((modlogs) => modlogToContentView(modlogs, instance))
 	};
 }) satisfies PageLoad;

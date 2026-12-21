@@ -255,6 +255,7 @@
 	} from '../content-views';
 	import { profile, instance } from '$lib/profiles/profiles';
 	import { getModActionPending, getModContext } from '../mod/mod-context';
+	import { createModeratorActions, createModlogActions } from '$lib/moderation-actions';
 	import PostBadges from '$lib/PostBadges.svelte';
 	import type { CommentAPI } from './comment-utils';
 	import { getCommunityContext } from '$lib/community-context/community-context';
@@ -603,45 +604,34 @@
 				busy: $distinguishPending
 			});
 
-			options.push({
-				text: 'Mod - ' + (removed ? 'Restore' : 'Remove'),
-				icon: removed ? 'recycle' : 'trash-can',
-				click: onRemove,
-				busy: $removePending
-			});
-
-			options.push({
-				text: 'Mod - ' + (banned ? 'Unban' : 'Ban'),
-				icon: removed ? 'check' : 'ban',
-				click: onBan,
-				busy: $banPending
-			});
-
-			options.push({
-				text: `Mod - ${commentMadeByModerator ? 'Remove mod' : 'Add mod'}`,
-				icon: commentMadeByModerator ? 'user-minus' : 'user-plus',
-				click: onModAdd,
-				busy: $modAddPending,
-				disabled: moderatorsUnknown
-			});
+			options.push(
+				...createModeratorActions({
+					removed,
+					banned,
+					madeByModerator: !!commentMadeByModerator,
+					moderatorsUnknown,
+					removeBusy: $removePending,
+					banBusy: $banPending,
+					modAddBusy: $modAddPending,
+					onRemove,
+					onBan,
+					onModAdd
+				})
+			);
 		}
 
-		if (isCommunityModerator || isAdmin) {
-			const warn = isCommunityModerator ? $showModlogWarningModerated : $showModlogWarning,
-				modlogBase = `/${$profile.instance}/modlog${warn ? '' : '/view'}`;
-
-			options.push({
-				text: `Mod - View user modlog in /c/${contentView.view.community.name}`,
-				href: modlogBase + `?community=${contentView.view.community.id}&target=${contentView.view.creator.id}`,
-				icon: 'shield-halved'
-			});
-
-			options.push({
-				text: `Mod - View user modlog`,
-				href: modlogBase + `?target=${contentView.view.creator.id}`,
-				icon: 'shield-halved'
-			});
-		}
+		options.push(
+			...createModlogActions({
+				instance: $profile.instance,
+				communityId: contentView.view.community.id,
+				communityName: contentView.view.community.name,
+				creatorId: contentView.view.creator.id,
+				isCommunityModerator,
+				isAdmin,
+				warningModerated: $showModlogWarningModerated,
+				warningAdmin: $showModlogWarning
+			})
+		);
 
 		overflowMenuOptions = options;
 	}

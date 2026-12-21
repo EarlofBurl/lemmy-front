@@ -18,13 +18,7 @@
 				text="Next Result"
 				disabled={!canScrollNextResult}
 			/>
-			<IconButton
-				cl="tertiary"
-				on:click={() => dispatch('clear-search')}
-				icon="delete-left"
-				text="Clear Search"
-				disabled={!canScrollNext}
-			/>
+			<IconButton cl="tertiary" on:click={() => dispatch('clear-search')} icon="delete-left" text="Clear Search" />
 		</FloatingNav>
 	{/if}
 

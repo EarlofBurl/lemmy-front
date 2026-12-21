@@ -10,7 +10,9 @@ COPY package*.json ./
 
 RUN npm ci
 ENV NODE_ENV=production
-COPY . /usr/src/app
+COPY svelte.config.js vite.config.ts tsconfig.json ./
+COPY src ./src
+COPY static ./static
 RUN npm run build
 
 FROM node:18.20.6-bookworm-slim

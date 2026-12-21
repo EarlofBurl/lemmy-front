@@ -264,3 +264,83 @@ describe('profile selection and removal', () => {
 		expect(values.get(activeKey('lemmy.world'))).toBe(JSON.stringify(second.id));
 	});
 });
+
+describe('profile client identity', () => {
+	function lastClientOptions(): { jwt?: string; onExpire: () => Promise<void> } {
+		const calls = mocks.createLemmyClient.mock.calls;
+		const options = calls[calls.length - 1]?.[1] as { jwt?: string; onExpire: () => Promise<void> } | undefined;
+		if (!options) {
+			throw new Error('Expected a profile client creation');
+		}
+		return options;
+	}
+
+	it('binds each client to its own instance and JWT', async () => {
+		mockBrowser();
+		const { module } = await loadProfiles();
+		expect(mocks.createLemmyClient.mock.calls.at(-1)?.[0]).toBe('https://lemmy.world');
+		expect(lastClientOptions().jwt).toBe('main-jwt');
+
+		module.setProfile(other);
+		expect(mocks.createLemmyClient.mock.calls.at(-1)?.[0]).toBe('https://other.example');
+		expect(lastClientOptions().jwt).toBe('other-jwt');
+		expect(lastClientOptions()).not.toHaveProperty('useProfile');
+
+		module.setProfile(second);
+		expect(mocks.createLemmyClient.mock.calls.at(-1)?.[0]).toBe('https://lemmy.world');
+		expect(lastClientOptions().jwt).toBe('second-jwt');
+	});
+
+	it('ignores expiry from a stale client but honors the current profile callback', async () => {
+		const { location } = mockBrowser();
+		const { module } = await loadProfiles();
+		const mainExpire = lastClientOptions().onExpire;
+
+		module.setProfile(second);
+		const secondExpire = lastClientOptions().onExpire;
+		await mainExpire();
+		expect(location.href).toBe('https://fedi-front.test/lemmy.world');
+
+		await secondExpire();
+		expect(location.href).toBe(`/instance?expired=${second.id}`);
+	});
+
+	it('ignores expiry from an earlier login of the same account', async () => {
+		const { location } = mockBrowser();
+		const { module } = await loadProfiles();
+		module.setProfile(second);
+		const previousLoginExpire = lastClientOptions().onExpire;
+
+		module.addProfile('lemmy.world', { name: 'second' } as Person, 'renewed-second-jwt');
+		expect(lastClientOptions().jwt).toBe('renewed-second-jwt');
+		await previousLoginExpire();
+		expect(location.href).toBe('https://fedi-front.test/lemmy.world');
+
+		await lastClientOptions().onExpire();
+		expect(location.href).toBe(`/instance?expired=${second.id}`);
+	});
+
+	it('keeps fallback guest clients anonymous', async () => {
+		mockBrowser();
+		const { module } = await loadProfiles();
+		module.setProfile(module.getFallbackProfile());
+
+		expect(lastClientOptions().jwt).toBeUndefined();
+		expect(lastClientOptions()).not.toHaveProperty('useProfile');
+	});
+});
+
+describe('instance default profile mirror', () => {
+	it('reloads the default badge when the active instance changes', async () => {
+		mockBrowser();
+		const { module } = await loadProfiles();
+		const { get } = await import('svelte/store');
+		expect(get(module.instanceDefaultProfileId)).toBe(main.id);
+
+		module.instance.set('other.example');
+		expect(get(module.instanceDefaultProfileId)).toBe(other.id);
+
+		module.instance.set('lemmy.world');
+		expect(get(module.instanceDefaultProfileId)).toBe(main.id);
+	});
+});

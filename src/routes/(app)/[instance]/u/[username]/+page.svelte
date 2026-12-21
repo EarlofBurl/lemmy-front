@@ -323,7 +323,7 @@
 		more(data.query.type);
 	}
 
-	function initFeed(data: PageData, startPage = 1, loadedIds?: Set<number>) {
+	function initFeed(data: PageData, startPage = 1, loadedIds?: Set<string>) {
 		return userFeedLoader({
 			sort: data.query.sort,
 			type: data.query.type,

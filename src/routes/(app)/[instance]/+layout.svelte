@@ -64,13 +64,13 @@
 		position: relative;
 		align-items: flex-start;
 		border-bottom: 1px solid var(--sx-gray-transparent-dark);
-		cursor: pointer;
 	}
 	.notification-item.unread {
 		background: var(--sx-orange-transparent, rgba(255, 140, 0, 0.12));
 	}
 	.notification-item-main {
 		display: flex;
+		cursor: pointer;
 		box-sizing: border-box;
 		gap: 0.75rem;
 		flex: 1;
@@ -240,20 +240,19 @@
 						</button>
 					</div>
 					{#each visibleNotifications as n (n.id)}
-						<div
-							class="notification-item f-row align-items-start"
-							class:unread={!n.read}
-							role="button"
-							tabindex="0"
-							on:click={() => openNotification(n)}
-							on:keydown={(e) => {
-								if (e.key === 'Enter' || e.key === ' ') {
-									e.preventDefault();
-									openNotification(n);
-								}
-							}}
-						>
-							<div class="notification-item-main">
+						<div class="notification-item f-row align-items-start" class:unread={!n.read}>
+							<div
+								class="notification-item-main"
+								role="button"
+								tabindex="0"
+								on:click={() => openNotification(n)}
+								on:keydown={(e) => {
+									if (e.key === 'Enter' || e.key === ' ') {
+										e.preventDefault();
+										openNotification(n);
+									}
+								}}
+							>
 								{#if n.image}
 									<img class="notification-thumb" src={n.image} alt="" loading="lazy" />
 								{/if}
@@ -271,6 +270,7 @@
 								</div>
 							</div>
 							<button
+								type="button"
 								class="notification-dismiss"
 								title="Dismiss"
 								aria-label="Dismiss notification"
@@ -346,8 +346,8 @@
 
 	{#if showAccountsSelector}
 		<ProfileOverlay bind:visible={showAccountsSelector} />
-		<UpdateCheck />
 	{/if}
+	<UpdateCheck />
 </div>
 
 {#if showLoadingOverlay}
@@ -400,6 +400,7 @@
 	} from '$lib/notifications';
 	import { checkScoreMilestones, syncUpvoteMilestoneOptIn } from '$lib/milestones';
 	import { resyncReadStates } from '$lib/feeds/posts/scroll-read';
+	import { clearFeedCache } from '$lib/feed-cache';
 	import { getSoftwareProfile, normalizeHost, profileHasCapability, softwareProfiles } from '$lib/piefed/software';
 	import { AlexandriteSettingsDefaults } from '$lib/settings-context';
 	import {
@@ -934,8 +935,9 @@
 
 	function onHeaderTitleClick() {
 		// todo: try doing something more granular that doesn't invalidate siteMeta.
-		// this is here so you can click the header title while on the home page already and have it refresh the feed,
-		// otherwise if the URL doesn't change it won't refresh
+		// This is here so you can click the header title while on the home page already and have it refresh the feed,
+		// otherwise if the URL doesn't change it won't refresh. Clear the timeline cache so invalidation cannot restore it.
+		clearFeedCache();
 		invalidateAll();
 	}
 </script>

@@ -222,9 +222,9 @@
 			return;
 		}
 
-		// temporary client to test connection and server details first, then login.
-		// a new client is used after that once a jwt is obtained
-		const probeClient = createLemmyClient(baseUrl, { useProfile: false }).client;
+		// Temporary anonymous client to test connection and server details first.
+		// A new client with the explicit JWT is used after login.
+		const probeClient = createLemmyClient(baseUrl).client;
 		let site: GetSiteResponse;
 
 		try {

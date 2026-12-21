@@ -96,18 +96,6 @@ export function setSoftwareProfile(instance: string, profile: InstanceSoftwarePr
 	softwareProfiles.update((profiles) => ({ ...profiles, [host]: profile }));
 }
 
-/** Backwards-compatible setter for callers that only know the software name. */
-export function setSoftware(instance: string, software: Software): void {
-	const previous = getSoftwareProfile(instance);
-	setSoftwareProfile(instance, {
-		software,
-		api: software === 'piefed' ? 'piefed-alpha' : previous.api === 'lemmy-v4' ? 'lemmy-v4' : 'lemmy-v3',
-		version: previous.software === software ? previous.version : '',
-		detectedAt: Date.now(),
-		warning: previous.software === software ? previous.warning : undefined
-	});
-}
-
 export function capabilitiesFor(profile: InstanceSoftwareProfile): ReadonlySet<string> {
 	if (profile.api === 'lemmy-v3') {
 		// The installed LemmyHttp client already exposes the full v3 surface.

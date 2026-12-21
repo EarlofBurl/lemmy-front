@@ -16,6 +16,8 @@ import { loadFeedData } from '$lib/feed-query';
 interface MarkReadOnScrollParams {
 	postView: PostView;
 	store: ContentViewStore;
+	/** Committed feed profile; stale feeds must not write into the newly active account. */
+	profileId?: string;
 	// whether the user wants posts marked read by scrolling at all,
 	// from the "Mark posts as read when you scroll past them" setting
 	enabled: boolean;
@@ -100,7 +102,7 @@ function acquireObserver(root: Element | null): IntersectionObserver {
 					if (rect.bottom <= rootRect.top || rect.top >= rootRect.bottom) {
 						const postId = Number(el.dataset.postId);
 						observer.unobserve(el);
-						void setPostRead(postId, true);
+						void setPostRead(postId, true, el.dataset.readProfileId || undefined);
 					}
 				}
 			},
@@ -131,9 +133,9 @@ function releaseObserver(root: Element | null, observer: IntersectionObserver, e
 // mark a post as read/unread, both from scroll-read and from the UI
 // toggle. the local state updates immediately, the api call is queued
 // and flushed in batches
-export function setPostRead(postId: number, read: boolean) {
+export function setPostRead(postId: number, read: boolean, expectedProfileId?: string) {
 	const activeProfile = get(profile);
-	if (!activeProfile.loggedIn) {
+	if (!activeProfile.loggedIn || (expectedProfileId !== undefined && activeProfile.id !== expectedProfileId)) {
 		return;
 	}
 	const scope = accountScope(activeProfile.instance, activeProfile.username);
@@ -225,6 +227,11 @@ export function markReadOnScroll(el: HTMLElement, params: MarkReadOnScrollParams
 		}
 		const postId = p.postView.post.id;
 		el.dataset.postId = String(postId);
+		el.dataset.readProfileId = p.profileId ?? '';
+		if (p.profileId !== undefined && get(profile).id !== p.profileId) {
+			observer.unobserve(el);
+			return;
+		}
 		if (!p.enabled || isPostRead(postId, p.postView.read)) {
 			observer.unobserve(el);
 			return;
@@ -247,6 +254,7 @@ export function markReadOnScroll(el: HTMLElement, params: MarkReadOnScrollParams
 				return;
 			}
 			released = true;
+			delete el.dataset.readProfileId;
 			releaseObserver(root, observer, el);
 		}
 	};

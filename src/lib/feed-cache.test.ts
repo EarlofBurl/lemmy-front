@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ContentView } from './content-views';
 import {
+	clearFeedCache,
+	cachedFeedStart,
 	feedCacheKey,
 	feedScrollKey,
 	getCachedFeed,
@@ -68,5 +70,30 @@ describe('feed request currency', () => {
 		expect(isFeedRequestCurrent(cursor({ profileId: 'profile:bob@lemmy.world' }), current, current.profileId)).toBe(
 			false
 		);
+	});
+});
+
+describe('feed cache invalidation', () => {
+	it('forces subsequent restorations to miss every cached feed', () => {
+		const firstKey = feedCacheKey('profile:alice@lemmy.world', '/lemmy.world');
+		const secondKey = feedCacheKey('profile:bob@lemmy.world', '/lemmy.world');
+		setCachedFeed(firstKey, [{ id: 1 } as ContentView], false);
+		setCachedFeed(secondKey, [{ id: 2 } as ContentView], false);
+
+		clearFeedCache();
+
+		expect(getCachedFeed(firstKey)).toBeUndefined();
+		expect(getCachedFeed(secondKey)).toBeUndefined();
+	});
+});
+
+describe('cached feed item keys', () => {
+	it('does not collapse a post and comment that share a numeric ID', () => {
+		const items = [
+			{ type: 'post', id: 1 },
+			{ type: 'comment', id: 1 }
+		] as ContentView[];
+
+		expect(cachedFeedStart(items).loadedIds).toEqual(new Set(['post:1', 'comment:1']));
 	});
 });

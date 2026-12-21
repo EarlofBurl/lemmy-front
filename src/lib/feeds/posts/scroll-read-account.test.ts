@@ -35,6 +35,7 @@ function mockClient(): LemmyHttp {
 }
 
 interface MockProfileValue {
+	id: string;
 	instance: string;
 	username: string;
 	client: LemmyHttp;
@@ -47,7 +48,14 @@ function profileKey(instance: string, username: string): string {
 }
 
 function setProfile(instance: string, username: string, client: LemmyHttp): void {
-	const value: MockProfileValue = { instance, username, client, loggedIn: true, jwt: 'jwt' };
+	const value: MockProfileValue = {
+		id: `${username}@${instance}`,
+		instance,
+		username,
+		client,
+		loggedIn: true,
+		jwt: 'jwt'
+	};
 	mocks.value = value;
 	mocks.profilesValue = [
 		...(mocks.profilesValue as MockProfileValue[]).filter(
@@ -120,6 +128,27 @@ describe('account-scoped read state', () => {
 		expect(isPostRead(42, false)).toBe(true);
 		setProfile('lemmy.world', 'bob', bobClient);
 		expect(isPostRead(42, false)).toBe(false);
+	});
+
+	it('ignores read interactions from a stale committed feed', async () => {
+		const aliceClient = mockClient(),
+			bobClient = mockClient();
+		setProfile('lemmy.world', 'alice', aliceClient);
+		const aliceId = (mocks.value as MockProfileValue).id;
+
+		setProfile('lemmy.world', 'bob', bobClient);
+		setPostRead(42, true, aliceId);
+		expect(get(postReadState).size).toBe(0);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(aliceClient.markPostAsRead).not.toHaveBeenCalled();
+		expect(bobClient.markPostAsRead).not.toHaveBeenCalled();
+
+		setProfile('lemmy.world', 'alice', aliceClient);
+		setPostRead(42, true, aliceId);
+		expect(isPostRead(42, false)).toBe(true);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(aliceClient.markPostAsRead).toHaveBeenCalledWith({ post_ids: [42], read: true });
+		expect(bobClient.markPostAsRead).not.toHaveBeenCalled();
 	});
 
 	it('separates equal post IDs on different instances', async () => {

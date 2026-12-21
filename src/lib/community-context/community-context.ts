@@ -2,7 +2,7 @@ import { getAppContext } from '$lib/app-context';
 import { nameAtInstance } from '$lib/nav-utils';
 import { profile } from '$lib/profiles/profiles';
 import type { Community, CommunityModeratorView, GetCommunityResponse } from 'lemmy-js-client';
-import { getContext, setContext } from 'svelte';
+import { getContext, onDestroy, setContext } from 'svelte';
 import { get, derived, type Writable, type Readable, writable } from 'svelte/store';
 
 const COMMUNITY_CONTEXT_KEY = '__COMMUNITY_CONTEXT__';
@@ -31,20 +31,44 @@ export const createCommunityContext = () => {
 	const communities = writable(new Map<string, GetCommunityResponse>()),
 		// make sure we don't initiate loading a community if a request is already in flight
 		loading = new Set<string>();
+	let activeProfileId = get(profile).id,
+		generation = 0;
+
+	const unsubscribeProfile = profile.subscribe((current) => {
+		if (current.id === activeProfileId) {
+			return;
+		}
+		activeProfileId = current.id;
+		generation += 1;
+		communities.set(new Map());
+		loading.clear();
+	});
+	onDestroy(unsubscribeProfile);
 
 	async function loadCommunity(name: string) {
+		const requestProfile = get(profile),
+			requestProfileId = requestProfile.id,
+			requestGeneration = generation,
+			requestClient = requestProfile.client;
 		loading.add(name);
-		const { client } = get(profile);
-
-		const res = await client.getCommunity({
-			name
-		});
-
-		communities.update((coms) => {
-			coms.set(name, res);
-			return coms;
-		});
-		loading.delete(name);
+		try {
+			const res = await requestClient.getCommunity({ name });
+			if (requestGeneration !== generation || requestProfileId !== get(profile).id) {
+				return;
+			}
+			communities.update((coms) => {
+				coms.set(name, res);
+				return coms;
+			});
+		} catch {
+			// Failed lookups stay uncached so a later call can retry.
+		} finally {
+			// An older request must not clear a newer request's loading marker
+			// after a profile change for the same community name.
+			if (requestGeneration === generation) {
+				loading.delete(name);
+			}
+		}
 	}
 
 	const communityContext: CommunityContext = {

@@ -80,7 +80,7 @@
 		more();
 	}
 
-	function initFeed(data: PageData, startPage = 1, loadedIds?: Set<number>) {
+	function initFeed(data: PageData, startPage = 1, loadedIds?: Set<string>) {
 		const newLoader = postCommentFeedLoader({
 			type: data.query.type,
 			startPage,

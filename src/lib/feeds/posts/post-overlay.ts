@@ -4,6 +4,11 @@ import { writable } from 'svelte/store';
 // videos pause while it is so they don't keep playing behind the overlay
 export const postOverlayOpen = writable(false);
 
+/** Clear global overlay state when the owning feed is destroyed or its profile changes. */
+export function resetPostOverlay() {
+	postOverlayOpen.set(false);
+}
+
 /** Firefox reports the physical mouse Back button as button 3. */
 export function isMouseBackButton(event: Pick<MouseEvent, 'button'>): boolean {
 	return event.button === 3;

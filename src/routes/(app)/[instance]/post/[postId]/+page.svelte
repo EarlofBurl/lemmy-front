@@ -6,6 +6,7 @@
 			{#key content.id}
 				<PostPage
 					postView={content.view}
+					profileId={data.profileId}
 					crossPosts={data.crossPosts}
 					initialScrollToComments={$page.url.hash === '#comments'}
 					centered

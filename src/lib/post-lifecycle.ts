@@ -6,6 +6,8 @@ interface RequestMeta {
 	postId: number;
 	// the reload epoch the request belongs to; invalidate() bumps it
 	epoch: number;
+	// optional account scope captured when the request starts
+	profileId: string | undefined;
 }
 
 /** Tracks post requests and their explicitly assigned session across navigation teardown. */
@@ -17,7 +19,8 @@ export class PostLifecycleMonitor {
 	constructor(
 		private getPostId: () => number,
 		private recordEvent: typeof recordDiagnostic = recordDiagnostic,
-		private session: string | undefined
+		private session: string | undefined,
+		private getProfileId?: () => string | undefined
 	) {}
 
 	get destroyed(): boolean {
@@ -35,7 +38,12 @@ export class PostLifecycleMonitor {
 
 	startRequest(kind: string): symbol {
 		const token = Symbol(kind);
-		this.tokens.set(token, { kind, postId: this.getPostId(), epoch: this.epochValue });
+		this.tokens.set(token, {
+			kind,
+			postId: this.getPostId(),
+			epoch: this.epochValue,
+			profileId: this.getProfileId?.()
+		});
 		this.log('post-request-start', { kind });
 		return token;
 	}
@@ -52,8 +60,9 @@ export class PostLifecycleMonitor {
 	/**
 	 * Whether the request may still apply its response: the component is alive, still
 	 * shows the post the request was started for, and no reload has invalidated the
-	 * request since. Late responses must not touch component state, content stores,
-	 * read state, loading flags or paging counters.
+	 * request since, and (when configured) the same account is still active. Late
+	 * responses must not touch component state, content stores, read state, loading
+	 * flags or paging counters.
 	 */
 	isCurrent(token: symbol): boolean {
 		if (this.destroyedValue) {
@@ -63,7 +72,8 @@ export class PostLifecycleMonitor {
 		if (!meta) {
 			return false;
 		}
-		return meta.postId === this.getPostId() && meta.epoch === this.epochValue;
+		const profileCurrent = !this.getProfileId || meta.profileId === this.getProfileId();
+		return meta.postId === this.getPostId() && meta.epoch === this.epochValue && profileCurrent;
 	}
 
 	/**

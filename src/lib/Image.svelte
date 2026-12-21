@@ -86,6 +86,7 @@
 	import { Icon } from 'sheodox-ui';
 	import { getSettingsContext, resolveNsfwImageHandling } from './settings-context';
 	import Lightbox from './Lightbox.svelte';
+	import { safeUrl } from './utils';
 	export let src: string;
 	export let mode: 'thumbnail' | 'full' = 'full';
 
@@ -124,14 +125,6 @@
 
 	$: valid = src.startsWith('https://') || src.startsWith('http://');
 	$: isLemmyHosted = safeUrl(src)?.pathname.startsWith('/pictrs/');
-
-	function safeUrl(url: string) {
-		try {
-			return new URL(url);
-		} catch (e) {
-			return null;
-		}
-	}
 
 	let error = false,
 		showAnyway = false;

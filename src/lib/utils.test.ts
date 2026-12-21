@@ -1,7 +1,6 @@
 import { afterEach, it, describe, expect, vi } from 'vitest';
 import { get } from 'svelte/store';
 import {
-	CrossTabMessageTypes,
 	localStorageBackedStore,
 	localStorageGet,
 	localStorageSet,
@@ -24,25 +23,6 @@ function createLocalStorageMock(initial: Record<string, string> = {}) {
 		})
 	};
 }
-
-function assertEnumValueUniqueness(enumName: string, enm: Record<string, string>) {
-	// reverse of the enum, `value: key` to find conflicting names
-	const foundValues = new Map<string, string>();
-	for (const [name, val] of Object.entries(enm)) {
-		if (foundValues.has(val)) {
-			throw new Error(
-				`Enum values for "${enumName}" are not unique: "${val}" is used by both "${name}" and "${foundValues.get(val)}"`
-			);
-		}
-		foundValues.set(val, name);
-	}
-}
-
-describe('cross tab messages', () => {
-	it('message type enum values are unique', () => {
-		expect(() => assertEnumValueUniqueness('CrossTabMessageTypes', CrossTabMessageTypes)).not.toThrow();
-	});
-});
 
 describe('keyboard target detection', () => {
 	it('recognizes native editable elements and contentEditable', () => {

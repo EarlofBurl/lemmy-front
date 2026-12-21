@@ -7,6 +7,7 @@
 
 <Layout size="medium" cl="my-4">
 	<Stack dir="c" gap={4}>
+		<Breadcrumbs {links} linkifyLast />
 		<h1 class="m-0 sx-font-size-{showSecondaryHeader ? 5 : 8}">Modlog</h1>
 		{#if showSecondaryHeader}
 			<h2 class="m-0 sx-font-size-8 f-row gap-0">
@@ -90,15 +91,34 @@
 </Layout>
 
 <script lang="ts">
-	import { Layout, Stack, Pagination } from 'sheodox-ui';
+	import { Layout, Stack, Pagination, Breadcrumbs } from 'sheodox-ui';
 	import ModlogAction from './ModlogAction.svelte';
 	import { getAppContext } from '$lib/app-context';
 	import type { ModlogActionType } from 'lemmy-js-client';
 	import { navigateOnChange } from '$lib/utils';
 	import NameAtInstance from '$lib/NameAtInstance.svelte';
 	import { nameAtInstance } from '$lib/nav-utils';
+	import { profile } from '$lib/profiles/profiles';
 
 	export let data;
+
+	$: links = [
+		{
+			text: 'Home',
+			href: `/${$profile.instance}`
+		},
+		...(data.communityView
+			? [
+					{
+						text: data.communityView.community.title,
+						href: `/${$profile.instance}/c/${nameAtInstance(data.communityView.community)}`
+					}
+			  ]
+			: []),
+		{
+			text: 'Modlog'
+		}
+	];
 
 	const { siteMeta } = getAppContext();
 	$: isCommunityModerator =

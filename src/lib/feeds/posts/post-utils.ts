@@ -7,7 +7,7 @@ export interface PostLayoutAPI {
 	save: () => Promise<unknown>;
 }
 
-export function isValidUrl(url?: string): url is string {
+function isValidUrl(url?: string): url is string {
 	if (!url?.trim()) {
 		return false;
 	}

@@ -2,8 +2,6 @@ import { error } from '@sveltejs/kit';
 import { LemmyHttp } from 'lemmy-js-client';
 import { createAutoExpireToast } from 'sheodox-ui';
 import { getMessageFromError } from './error-messages';
-import { profile } from './profiles/profiles';
-import { get } from 'svelte/store';
 import { ensureSoftwareProfile, normalizeHost } from './piefed/software';
 import type { InstanceSoftwareProfile } from './piefed/types';
 import { createPiefedLemmyHttp } from './piefed/lemmy-adapter';
@@ -11,7 +9,6 @@ import { diagnosticFetch } from './freeze-diagnostics';
 
 interface LemmyClientOptions {
 	onExpire?: () => unknown;
-	useProfile?: boolean;
 	jwt?: string;
 }
 
@@ -37,7 +34,7 @@ export class UnsupportedApiError extends Error {
 
 function createLemmyClientForSoftware(
 	instanceUrl: string,
-	{ onExpire, useProfile = true, jwt }: LemmyClientOptions,
+	{ onExpire, jwt }: LemmyClientOptions,
 	software: InstanceSoftwareProfile
 ): LemmyClientBundle {
 	const host = normalizeHost(instanceUrl);
@@ -69,11 +66,9 @@ function createLemmyClientForSoftware(
 	}
 
 	if (software.software === 'piefed') {
-		// NOTE: resolve the jwt lazily (at request time), never synchronously
-		// here — profiles.ts creates clients during its own module init, and
-		// touching `profile` then would hit the temporal dead zone.
-		const resolveJwt = (): string | undefined =>
-			jwt ?? (useProfile ? (get(profile).jwt as string | undefined) : undefined);
+		// Capture only the explicit token. Clients can outlive the account that
+		// was active when they were created, so never consult the global profile.
+		const resolveJwt = (): string | undefined => jwt;
 		const piefedFetch = async (input: URL | RequestInfo, init?: RequestInit | undefined) => {
 			const token = resolveJwt();
 			const headers = {
@@ -93,30 +88,23 @@ function createLemmyClientForSoftware(
 			init = {};
 		}
 
-		if (useProfile) {
-			// use the passed jwt if given (used on login page)
-			jwt ??= get(profile).jwt;
-
+		if (jwt) {
 			init.headers = {
 				...(init.headers || {}),
-				...(jwt
-					? {
-							Authorization: `Bearer ${jwt}`
-					  }
-					: {})
+				Authorization: `Bearer ${jwt}`
 			};
 
 			// 0.18.x compatibility for auth
-			if (input instanceof URL && jwt) {
+			if (input instanceof URL) {
 				input.searchParams.set('auth', jwt);
-			} else if (typeof input === 'string' && jwt) {
+			} else if (typeof input === 'string') {
 				const u = new URL(input);
 				u.searchParams.set('auth', jwt);
 				input = u.toString();
 			}
 
 			// taken from Photon, thanks Xylight!
-			if (init?.body && jwt) {
+			if (init.body) {
 				try {
 					const json = JSON.parse(init.body.toString());
 					json.auth = jwt;
@@ -174,12 +162,16 @@ function createLemmyClientForSoftware(
 }
 
 /**
- * Creates the profile client synchronously, but defers backend selection until
- * the first API call. SvelteKit runs layout and page loads in parallel, so a
+ * Creates the client synchronously, but defers backend selection until the
+ * first API call. SvelteKit runs layout and page loads in parallel, so a
  * synchronously selected default-Lemmy client could otherwise win the race
  * against detection and send v3 requests to a PieFed instance.
+ *
+ * Authentication is captured from `options` at creation. Without an explicit
+ * JWT the client is anonymous and never consults the global active profile.
  */
-export function createLemmyClient(instanceUrl: string, options: LemmyClientOptions): LemmyClientBundle {
+export function createLemmyClient(instanceUrl: string, options: LemmyClientOptions = {}): LemmyClientBundle {
+	const { onExpire, jwt } = options;
 	let bundlePromise: Promise<LemmyClientBundle> | undefined;
 
 	const getBundle = async (): Promise<LemmyClientBundle> => {
@@ -187,7 +179,7 @@ export function createLemmyClient(instanceUrl: string, options: LemmyClientOptio
 		if (!pending) {
 			pending = (async () => {
 				const { profile: software } = await ensureSoftwareProfile(instanceUrl);
-				return createLemmyClientForSoftware(instanceUrl, options, software);
+				return createLemmyClientForSoftware(instanceUrl, { onExpire, jwt }, software);
 			})();
 			bundlePromise = pending;
 		}

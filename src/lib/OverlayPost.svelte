@@ -37,6 +37,7 @@
 		<div class="post-container f-column" transition:fly|global={{ x: 20, duration: 100 }}>
 			<PostPage
 				{postView}
+				{profileId}
 				{initialScrollToComments}
 				{commentsScrollRequest}
 				diagnosticSession={overlayDiagnosticSession}
@@ -66,6 +67,7 @@
 	const dispatch = createEventDispatcher<{ close: void }>();
 
 	export let postView: PostView;
+	export let profileId: string;
 	export let initialScrollToComments = false;
 	export let commentsScrollRequest = 0;
 	let closeRequested = false;

@@ -60,13 +60,21 @@ export async function gotoInstance(inst: string) {
 	await goto(`/${inst}`);
 }
 
-export async function handleExpiredProfile() {
+export async function handleExpiredProfile(profileId?: string, jwt?: string) {
+	const currentProfile = get(profile);
+	const expiredId = profileId ?? currentProfile.id;
+	// A client can outlive the account or login that created it. Its late expiry
+	// must not log out a different account or a freshly rotated credential.
+	if (expiredId !== currentProfile.id || (jwt !== undefined && jwt !== currentProfile.jwt)) {
+		return;
+	}
+
 	// redirect to the login page, they tried doing something
 	// that required auth with an invalid session.
 	// using a full page redirect to clear everything out
 	// as I saw it continue trying to load a ton of stuff in the
 	// feed after redirecting away without this.
-	location.href = `/instance?expired=${get(profile).id}`;
+	location.href = `/instance?expired=${expiredId}`;
 }
 
 export function getFallbackProfile(): Profile {
@@ -117,11 +125,6 @@ function getActiveProfile(): Profile {
 	return findInstanceProfile(inst, activeId, fallbackProfile) ?? getDefaultProfile();
 }
 
-export function switchInstance(inst: string) {
-	instance.set(inst);
-	switchToInstanceDefaultProfile();
-}
-
 const initialProfile = getActiveProfile();
 export const profile = writable(profileToStoreValue(initialProfile));
 
@@ -139,6 +142,9 @@ function getRouteInstance() {
 }
 
 export const instanceDefaultProfileId = writable(getDefaultProfile().id);
+instance.subscribe(() => {
+	instanceDefaultProfileId.set(getDefaultProfile().id);
+});
 instanceDefaultProfileId.subscribe((val) => {
 	localStorageSet(lsKeys.instanceDefault(get(instance)), val);
 });
@@ -158,8 +164,11 @@ export function getDefaultInstance() {
 }
 
 function profileToStoreValue(profile: Profile) {
+	const profileId = profile.id;
+	const jwt = profile.jwt;
 	const { client, fetchFunction } = createLemmyClient(`https://${profile.instance}`, {
-		onExpire: handleExpiredProfile
+		jwt,
+		onExpire: () => handleExpiredProfile(profileId, jwt)
 	});
 
 	return {

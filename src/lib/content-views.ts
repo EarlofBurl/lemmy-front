@@ -1,4 +1,4 @@
-import { writable, type Writable } from 'svelte/store';
+import { get, writable, type Writable } from 'svelte/store';
 import type {
 	AdminPurgeCommentView,
 	AdminPurgeCommunityView,
@@ -320,23 +320,26 @@ export const getContentViewStore = () => {
 	return ctx;
 };
 
-export const modlogToContentView = (modlogs: GetModlogResponse): ContentViewModlog[] => {
+export const modlogToContentView = (
+	modlogs: GetModlogResponse,
+	instance = get(profile).instance
+): ContentViewModlog[] => {
 	return [
-		modlogs.removed_posts.map(modRemovePostViewToContentView),
-		modlogs.locked_posts.map(modLockPostViewToContentView),
-		modlogs.featured_posts.map(modFeaturePostViewToContentView),
-		modlogs.removed_comments.map(modRemoveCommentViewToContentView),
-		modlogs.removed_communities.map(modRemovedCommunitiesViewToContentView),
-		modlogs.banned_from_community.map(modBannedFromCommunityViewToContentView),
-		modlogs.banned.map(modBanViewToContentView),
-		modlogs.added_to_community.map(modAddCommunityViewToContentView),
-		modlogs.transferred_to_community.map(modTransferCommunityViewToContentView),
-		modlogs.added.map(modAddViewToContentView),
+		modlogs.removed_posts.map((view) => modRemovePostViewToContentView(view, instance)),
+		modlogs.locked_posts.map((view) => modLockPostViewToContentView(view, instance)),
+		modlogs.featured_posts.map((view) => modFeaturePostViewToContentView(view, instance)),
+		modlogs.removed_comments.map((view) => modRemoveCommentViewToContentView(view, instance)),
+		modlogs.removed_communities.map((view) => modRemovedCommunitiesViewToContentView(view, instance)),
+		modlogs.banned_from_community.map((view) => modBannedFromCommunityViewToContentView(view, instance)),
+		modlogs.banned.map((view) => modBanViewToContentView(view, instance)),
+		modlogs.added_to_community.map((view) => modAddCommunityViewToContentView(view, instance)),
+		modlogs.transferred_to_community.map((view) => modTransferCommunityViewToContentView(view, instance)),
+		modlogs.added.map((view) => modAddViewToContentView(view, instance)),
 		modlogs.admin_purged_persons.map(adminPurgePersonViewToContentView),
 		modlogs.admin_purged_communities.map(adminPurgeCommunityViewToContentView),
 		modlogs.admin_purged_posts.map(adminPurgePostViewToContentView),
 		modlogs.admin_purged_comments.map(adminPurgeCommentViewToContentView),
-		modlogs.hidden_communities.map(modHideCommunityViewToContentView)
+		modlogs.hidden_communities.map((view) => modHideCommunityViewToContentView(view, instance))
 	]
 		.flat()
 		.sort((a, b) => b.when.localeCompare(a.when));
@@ -425,20 +428,15 @@ interface ContentViewModHideCommunity extends ModLogContentView {
 	view: ModHideCommunityView;
 }
 
-let inst = '';
-profile.subscribe((prof) => {
-	inst = prof.instance;
-});
-
-function makePostTarget(post: Post) {
+function makePostTarget(post: Post, instance = get(profile).instance) {
 	return {
 		icon: 'file',
 		text: 'Post: ' + post.name,
-		href: `/${inst}/post/${post.id}`
+		href: `/${instance}/post/${post.id}`
 	};
 }
 
-export function modRemovePostViewToContentView(view: ModRemovePostView): ContentViewModRemovePost {
+export function modRemovePostViewToContentView(view: ModRemovePostView, instance?: string): ContentViewModRemovePost {
 	return {
 		type: 'mod-remove-post',
 		id: view.mod_remove_post.id,
@@ -447,11 +445,11 @@ export function modRemovePostViewToContentView(view: ModRemovePostView): Content
 		when: view.mod_remove_post.when_,
 		reason: view.mod_remove_post.reason,
 		removed: view.mod_remove_post.removed,
-		target: makePostTarget(view.post),
+		target: makePostTarget(view.post, instance),
 		community: view.community
 	};
 }
-export function modLockPostViewToContentView(view: ModLockPostView): ContentViewModLockPost {
+export function modLockPostViewToContentView(view: ModLockPostView, instance?: string): ContentViewModLockPost {
 	return {
 		type: 'mod-lock-post',
 		id: view.mod_lock_post.id,
@@ -459,11 +457,14 @@ export function modLockPostViewToContentView(view: ModLockPostView): ContentView
 		moderator: view.moderator,
 		locked: view.mod_lock_post.locked,
 		when: view.mod_lock_post.when_,
-		target: makePostTarget(view.post),
+		target: makePostTarget(view.post, instance),
 		community: view.community
 	};
 }
-export function modFeaturePostViewToContentView(view: ModFeaturePostView): ContentViewModFeaturePost {
+export function modFeaturePostViewToContentView(
+	view: ModFeaturePostView,
+	instance?: string
+): ContentViewModFeaturePost {
 	return {
 		type: 'mod-feature-post',
 		id: view.mod_feature_post.id,
@@ -472,19 +473,22 @@ export function modFeaturePostViewToContentView(view: ModFeaturePostView): Conte
 		moderator: view.moderator,
 		when: view.mod_feature_post.when_,
 		featured: view.mod_feature_post.featured,
-		target: makePostTarget(view.post),
+		target: makePostTarget(view.post, instance),
 		community: view.community
 	};
 }
 
-function makeCommentTarget(comment: Comment) {
+function makeCommentTarget(comment: Comment, instance = get(profile).instance) {
 	return {
 		icon: 'comments',
 		text: 'Comment: ' + comment.content,
-		href: `/${inst}/comment/${comment.id}`
+		href: `/${instance}/comment/${comment.id}`
 	};
 }
-export function modRemoveCommentViewToContentView(view: ModRemoveCommentView): ContentViewModRemoveComment {
+export function modRemoveCommentViewToContentView(
+	view: ModRemoveCommentView,
+	instance?: string
+): ContentViewModRemoveComment {
 	return {
 		type: 'mod-remove-comment',
 		id: view.mod_remove_comment.id,
@@ -493,19 +497,22 @@ export function modRemoveCommentViewToContentView(view: ModRemoveCommentView): C
 		when: view.mod_remove_comment.when_,
 		removed: view.mod_remove_comment.removed,
 		reason: view.mod_remove_comment.reason,
-		target: makeCommentTarget(view.comment),
+		target: makeCommentTarget(view.comment, instance),
 		community: view.community
 	};
 }
 
-function makeCommunityTarget(community: Community) {
+function makeCommunityTarget(community: Community, instance = get(profile).instance) {
 	return {
 		icon: 'users',
 		text: '/c/' + (community.title || community.name),
-		href: `/${inst}/c/${nameAtInstance(community)}`
+		href: `/${instance}/c/${nameAtInstance(community)}`
 	};
 }
-export function modRemovedCommunitiesViewToContentView(view: ModRemoveCommunityView): ContentViewModRemoveCommunity {
+export function modRemovedCommunitiesViewToContentView(
+	view: ModRemoveCommunityView,
+	instance?: string
+): ContentViewModRemoveCommunity {
 	return {
 		type: 'mod-remove-community',
 		id: view.mod_remove_community.id,
@@ -514,20 +521,23 @@ export function modRemovedCommunitiesViewToContentView(view: ModRemoveCommunityV
 		when: view.mod_remove_community.when_,
 		removed: view.mod_remove_community.removed,
 		reason: view.mod_remove_community.reason,
-		target: makeCommunityTarget(view.community),
+		target: makeCommunityTarget(view.community, instance),
 		community: view.community
 	};
 }
 
-function makePersonTarget(person: Person) {
+function makePersonTarget(person: Person, instance = get(profile).instance) {
 	return {
 		icon: 'user',
 		text: '/u/' + (person.display_name || person.name),
-		href: `/${inst}/u/${nameAtInstance(person)}`
+		href: `/${instance}/u/${nameAtInstance(person)}`
 	};
 }
 
-export function modBannedFromCommunityViewToContentView(view: ModBanFromCommunityView): ContentViewModBanFromCommunity {
+export function modBannedFromCommunityViewToContentView(
+	view: ModBanFromCommunityView,
+	instance?: string
+): ContentViewModBanFromCommunity {
 	return {
 		type: 'mod-ban-community',
 		id: view.mod_ban_from_community.id,
@@ -537,11 +547,11 @@ export function modBannedFromCommunityViewToContentView(view: ModBanFromCommunit
 		reason: view.mod_ban_from_community.reason,
 		expires: view.mod_ban_from_community.expires,
 		bannedCommunity: view.mod_ban_from_community.banned,
-		target: makePersonTarget(view.banned_person),
+		target: makePersonTarget(view.banned_person, instance),
 		community: view.community
 	};
 }
-export function modBanViewToContentView(view: ModBanView): ContentViewModBan {
+export function modBanViewToContentView(view: ModBanView, instance?: string): ContentViewModBan {
 	return {
 		type: 'mod-ban',
 		id: view.mod_ban.id,
@@ -550,10 +560,13 @@ export function modBanViewToContentView(view: ModBanView): ContentViewModBan {
 		when: view.mod_ban.when_,
 		reason: view.mod_ban.reason,
 		bannedInstance: view.mod_ban.banned,
-		target: makePersonTarget(view.banned_person)
+		target: makePersonTarget(view.banned_person, instance)
 	};
 }
-export function modAddCommunityViewToContentView(view: ModAddCommunityView): ContentViewModAddCommunity {
+export function modAddCommunityViewToContentView(
+	view: ModAddCommunityView,
+	instance?: string
+): ContentViewModAddCommunity {
 	return {
 		type: 'mod-add-community',
 		id: view.mod_add_community.id,
@@ -561,22 +574,25 @@ export function modAddCommunityViewToContentView(view: ModAddCommunityView): Con
 		moderator: view.moderator,
 		when: view.mod_add_community.when_,
 		removed: view.mod_add_community.removed,
-		target: makePersonTarget(view.modded_person),
+		target: makePersonTarget(view.modded_person, instance),
 		community: view.community
 	};
 }
-export function modTransferCommunityViewToContentView(view: ModTransferCommunityView): ContentViewModTransferCommunity {
+export function modTransferCommunityViewToContentView(
+	view: ModTransferCommunityView,
+	instance?: string
+): ContentViewModTransferCommunity {
 	return {
 		type: 'mod-transfer-community',
 		id: view.mod_transfer_community.id,
 		view,
 		moderator: view.moderator,
 		when: view.mod_transfer_community.when_,
-		target: makePersonTarget(view.modded_person),
+		target: makePersonTarget(view.modded_person, instance),
 		community: view.community
 	};
 }
-export function modAddViewToContentView(view: ModAddView): ContentViewModAdd {
+export function modAddViewToContentView(view: ModAddView, instance?: string): ContentViewModAdd {
 	return {
 		type: 'mod-add',
 		id: view.mod_add.id,
@@ -584,7 +600,7 @@ export function modAddViewToContentView(view: ModAddView): ContentViewModAdd {
 		moderator: view.moderator,
 		when: view.mod_add.when_,
 		removed: view.mod_add.removed,
-		target: makePersonTarget(view.modded_person)
+		target: makePersonTarget(view.modded_person, instance)
 	};
 }
 export function adminPurgePersonViewToContentView(view: AdminPurgePersonView): ContentViewAdminPurgePerson {
@@ -640,7 +656,10 @@ export function adminPurgeCommentViewToContentView(view: AdminPurgeCommentView):
 		}
 	};
 }
-export function modHideCommunityViewToContentView(view: ModHideCommunityView): ContentViewModHideCommunity {
+export function modHideCommunityViewToContentView(
+	view: ModHideCommunityView,
+	instance?: string
+): ContentViewModHideCommunity {
 	return {
 		type: 'admin-mod-hide-community',
 		id: view.mod_hide_community.id,
@@ -649,7 +668,7 @@ export function modHideCommunityViewToContentView(view: ModHideCommunityView): C
 		when: view.mod_hide_community.when_,
 		reason: view.mod_hide_community.reason,
 		removed: view.mod_hide_community.hidden,
-		target: makeCommunityTarget(view.community),
+		target: makeCommunityTarget(view.community, instance),
 		community: view.community
 	};
 }

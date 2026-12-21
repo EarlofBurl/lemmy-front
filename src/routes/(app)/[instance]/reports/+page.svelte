@@ -1,15 +1,4 @@
 <style>
-	.reports-filter-form {
-		display: contents;
-	}
-	.reports-toolbar {
-		box-sizing: border-box;
-		width: 100%;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-		align-items: center;
-		gap: 1rem;
-	}
 	.reports-listing,
 	.reports-types {
 		display: flex;
@@ -19,67 +8,22 @@
 		min-width: 0;
 	}
 	.reports-listing {
-		grid-column: 1;
-		grid-row: 1;
-		justify-self: start;
 		justify-content: flex-start;
 	}
 	.reports-types {
-		grid-column: 2;
-		grid-row: 1;
-		justify-self: center;
 		justify-content: center;
-	}
-	.reports-refresh {
-		grid-column: 3;
-		grid-row: 1;
-		justify-self: end;
-		min-width: 0;
 	}
 	.reports-refresh :global(.button) {
 		margin: 0;
 		white-space: nowrap;
 	}
-	@media (max-width: 700px) {
-		.reports-toolbar {
-			grid-template-columns: minmax(0, 1fr) auto;
-		}
-		.reports-listing {
-			grid-column: 1;
-			grid-row: 1;
-		}
-		.reports-refresh {
-			grid-column: 2;
-			grid-row: 1;
-		}
-		.reports-types {
-			grid-column: 1 / -1;
-			grid-row: 2;
-			justify-self: center;
-		}
-	}
-	@media (max-width: 400px) {
-		.reports-listing {
-			grid-column: 1 / -1;
-			grid-row: 1;
-		}
-		.reports-refresh {
-			grid-column: 1 / -1;
-			grid-row: 2;
-			justify-self: end;
-		}
-		.reports-types {
-			grid-column: 1 / -1;
-			grid-row: 3;
-		}
-	}
 </style>
 
-<form method="GET" use:navigateOnChange bind:this={formEl} class="reports-filter-form">
-	<section class="reports-toolbar py-4">
+<FilterToolbar cl="py-4">
+	<form method="GET" use:navigateOnChange bind:this={formEl} class="filter-form">
 		<input type="hidden" name="state" value={selectedState} />
 		<input type="hidden" name="type" value={selectedType} />
-		<div class="reports-listing" role="group" aria-label="Listing">
+		<div class="filter-start reports-listing" role="group" aria-label="Listing">
 			{#each ReportFeedStateOptions as opt}
 				<FilterButton
 					data-report-state={opt.value}
@@ -90,7 +34,7 @@
 				</FilterButton>
 			{/each}
 		</div>
-		<div class="reports-types" role="group" aria-label="Type">
+		<div class="filter-center reports-types" role="group" aria-label="Type">
 			{#each ReportFeedTypeOptions as opt}
 				<FilterButton
 					data-report-type={opt.value}
@@ -101,11 +45,13 @@
 				</FilterButton>
 			{/each}
 		</div>
-		<div class="reports-refresh">
-			<BusyButton on:click={$refreshState.submit} busy={$refreshState.busy} cl="tertiary">Refresh</BusyButton>
+		<div class="filter-end reports-refresh">
+			<BusyButton type="button" on:click={$refreshState.submit} busy={$refreshState.busy} cl="tertiary"
+				>Refresh</BusyButton
+			>
 		</div>
-	</section>
-</form>
+	</form>
+</FilterToolbar>
 
 {#if canAccessReports}
 	<Stack dir="c" gap={2}>
@@ -143,8 +89,9 @@
 
 <script lang="ts">
 	import { Stack } from 'sheodox-ui';
-	import { tick } from 'svelte';
 	import FilterButton from '$lib/FilterButton.svelte';
+	import FilterToolbar from '$lib/FilterToolbar.svelte';
+	import { selectFilterAndNavigate } from '$lib/filter-navigation';
 	import { ReportFeedStateOptions, ReportFeedTypeOptions } from '$lib/feed-filters.js';
 	import { getAppContext } from '$lib/app-context.js';
 	import {
@@ -167,8 +114,8 @@
 
 	export let data;
 
-	let selectedState = data.query.state;
-	let selectedType = data.query.type;
+	$: selectedState = data.query.state;
+	$: selectedType = data.query.type;
 	let formEl: HTMLFormElement;
 
 	const { checkUnreadReports, siteMeta } = getAppContext();
@@ -214,22 +161,16 @@
 
 	type RepordsData = Awaited<ReturnType<typeof fetchReportsPage>>;
 
-	async function selectState(state: string) {
-		if (state === selectedState) {
-			return;
-		}
-		selectedState = state;
-		await tick();
+	function navigateFilters() {
 		formEl.dispatchEvent(new Event('change', { bubbles: true }));
 	}
 
-	async function selectType(type: string) {
-		if (type === selectedType) {
-			return;
-		}
-		selectedType = type;
-		await tick();
-		formEl.dispatchEvent(new Event('change', { bubbles: true }));
+	function selectState(state: string) {
+		return selectFilterAndNavigate(selectedState, state, (value) => (selectedState = value), navigateFilters);
+	}
+
+	function selectType(type: string) {
+		return selectFilterAndNavigate(selectedType, type, (value) => (selectedType = value), navigateFilters);
 	}
 
 	function initFeed(data: PageData) {
@@ -289,22 +230,25 @@
 		loadingContent = true;
 
 		const qs = location.search,
+			requestLoader = loader,
 			requestProfileId = $profile.id,
 			requestDataProfileId = data.profileId;
-		const feedData = (await loader.next()).value;
-		if (
+		const feedData = (await requestLoader.next()).value;
+		const current =
 			qs === location.search &&
+			requestLoader === loader &&
 			requestProfileId === $profile.id &&
 			requestDataProfileId === data.profileId &&
-			canAccessReports
-		) {
+			canAccessReports;
+		if (requestLoader === loader) {
+			loadingContent = false;
+		}
+		if (current) {
 			loadingContentFailed = feedData.error;
 			endOfFeed = feedData.endOfFeed;
 			if (!feedData.error && feedData.response) {
 				cvStore.append(getContentViews(feedData.response));
 			}
-
-			loadingContent = false;
 		}
 	}
 

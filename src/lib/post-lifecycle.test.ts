@@ -187,6 +187,21 @@ describe('PostLifecycleMonitor staleness guards', () => {
 		expect(loadingComments).toBe(false);
 	});
 
+	it('discards requests when the active account changes', () => {
+		let activeProfileId = 'alice';
+		const monitor = new PostLifecycleMonitor(
+			() => 42,
+			vi.fn(),
+			'session',
+			() => activeProfileId
+		);
+		const request = monitor.startRequest('post-get');
+
+		expect(monitor.isCurrent(request)).toBe(true);
+		activeProfileId = 'bob';
+		expect(monitor.isCurrent(request)).toBe(false);
+	});
+
 	it('discards a late error response of a stale request', async () => {
 		const monitor = new PostLifecycleMonitor(() => 7, vi.fn(), 'session');
 		const request = monitor.startRequest('comments');

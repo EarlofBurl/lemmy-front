@@ -63,6 +63,7 @@
 				</ContentViewProvider>
 				<PostFeed
 					{feedType}
+					{profileId}
 					on:more
 					on:refresh={onFeedRefresh}
 					on:overlay={onOverlay}
@@ -85,6 +86,7 @@
 					{#key feedAdjacentPostView.id}
 						<PostPage
 							postView={feedAdjacentPostView.view}
+							{profileId}
 							initialScrollToComments={scrollToCommentsOnOpen}
 							{commentsScrollRequest}
 							closeable
@@ -112,6 +114,7 @@
 {#if feedAdjacentPostView?.type === 'post' && $feedLayout === 'OVERLAY'}
 	<OverlayPost
 		postView={feedAdjacentPostView.view}
+		{profileId}
 		initialScrollToComments={scrollToCommentsOnOpen}
 		{commentsScrollRequest}
 		on:close={closeOverlay}
@@ -128,7 +131,7 @@
 	import PostFeed from '$lib/feeds/posts/PostFeed.svelte';
 	import InstanceSidebar from '$lib/instance/InstanceSidebar.svelte';
 	import OverlayPost from '$lib/OverlayPost.svelte';
-	import { closeOverlayBeforeNavigation, postOverlayOpen } from '$lib/feeds/posts/post-overlay';
+	import { closeOverlayBeforeNavigation, postOverlayOpen, resetPostOverlay } from '$lib/feeds/posts/post-overlay';
 	import { diagnosticRouteKind, recordDiagnostic } from '$lib/freeze-diagnostics';
 	import type { CommunityModeratorView, CommunityView, PersonView } from 'lemmy-js-client';
 	import CommunitySidebar from '$lib/CommunitySidebar.svelte';
@@ -313,6 +316,7 @@
 	let feedAdjacentPostViewId: null | number = null;
 	let scrollToCommentsOnOpen = false;
 	let commentsScrollRequest = 0;
+	let overlayProfileId = profileId;
 	$: feedAdjacentPostView = $cvStore.find((cv) => cv.id === feedAdjacentPostViewId);
 
 	async function openPostAdjacent(postId: number, scrollToComments = false) {
@@ -336,11 +340,22 @@
 		openPostAdjacent(e.detail, true);
 	}
 
-	function closeOverlay() {
+	function resetOverlayState() {
 		feedAdjacentPostViewId = null;
 		scrollToCommentsOnOpen = false;
-		postOverlayOpen.set(false);
+		resetPostOverlay();
+	}
+
+	function closeOverlay() {
+		resetOverlayState();
 		feedColumnEl.focus();
+	}
+
+	$: if (overlayProfileId !== profileId) {
+		overlayProfileId = profileId;
+		if (feedAdjacentPostViewId !== null) {
+			resetOverlayState();
+		}
 	}
 
 	beforeNavigate((navigation) => {
@@ -506,6 +521,9 @@
 	});
 
 	onDestroy(() => {
+		if (feedAdjacentPostViewId !== null) {
+			resetOverlayState();
+		}
 		unsubscribeScrollStore();
 		feedColumnEl?.removeEventListener('scroll', onFeedScroll);
 		clearTimeout(scrollSaveTimeout);

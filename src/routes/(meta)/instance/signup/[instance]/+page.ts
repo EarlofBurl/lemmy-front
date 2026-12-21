@@ -27,7 +27,8 @@ export const load = (async ({ params }) => {
 		throw error(501, { message: 'Account registration is not supported on this instance yet.' });
 	}
 
-	const client = createLemmyClient(instanceUrl, {}).client;
+	// Registration must never inherit the currently active profile's credentials.
+	const client = createLemmyClient(instanceUrl).client;
 	return {
 		siteMeta: client.getSite(),
 		client,

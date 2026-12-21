@@ -50,6 +50,7 @@
 			</div>
 			<PostLayout
 				{postView}
+				{profileId}
 				{crossPosts}
 				bind:expandPostContent={showPost}
 				supportsOverlay={false}
@@ -224,6 +225,7 @@
 	const dispatch = createEventDispatcher<{ close: void }>();
 
 	export let postView: PostView;
+	export let profileId: string;
 	export let initialCommentViews: CommentView[] = [];
 	export let rootCommentId: null | number = null;
 	export let initialScrollToComments = false;
@@ -259,7 +261,12 @@
 	$: postAssertions = makePostAssertions(postView);
 
 	const postCVStore = getContentViewStore();
-	const lifecycle = new PostLifecycleMonitor(() => postView.post.id, recordDiagnostic, diagnosticSession);
+	const lifecycle = new PostLifecycleMonitor(
+		() => postView.post.id,
+		recordDiagnostic,
+		diagnosticSession,
+		() => $profile.id
+	);
 
 	const commentCVStore = createContentViewStore();
 	if (initialCommentViews) {
@@ -723,12 +730,14 @@
 		commentsMounted = true;
 		lifecycle.record('post-mount', { postId: postView.post.id, loggedIn: !!jwt });
 		if (jwt) {
-			const requestPostId = postView.post.id;
+			const requestPostId = postView.post.id,
+				requestProfileId = profileId,
+				requestClient = client;
 			const request = lifecycle.startRequest('post-get');
 			try {
 				// getting the post has a side effect of marking its comments as read;
 				// the post itself is only marked read if the user wants it to be
-				const res = await client.getPost({ id: requestPostId });
+				const res = await requestClient.getPost({ id: requestPostId });
 				if (!lifecycle.isCurrent(request)) {
 					// The post was closed or replaced while the request was in flight, so the
 					// response must not touch component state, the content store or read state.
@@ -751,7 +760,7 @@
 				if (get(markReadOnOpen)) {
 					// mark it on the server as well so the read state persists
 					lifecycle.record('post-mark-read', { postId: postView.post.id });
-					setPostRead(postView.post.id, true);
+					setPostRead(requestPostId, true, requestProfileId);
 				}
 			} finally {
 				lifecycle.finishRequest(request);
