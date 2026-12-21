@@ -204,7 +204,7 @@
 	import PostVoteButtons from './PostVoteButtons.svelte';
 	import { createEventDispatcher, onDestroy } from 'svelte';
 	import { hasImageExtension, type PostLayoutAPI } from './post-utils';
-	import { postReadState, setPostRead } from './scroll-read';
+	import { isPostRead, postReadState, setPostRead } from './scroll-read';
 	import PostCommentCount from './PostCommentCount.svelte';
 	import { getCommunityContext } from '$lib/community-context/community-context';
 	import { goto } from '$app/navigation';
@@ -428,7 +428,7 @@
 	let overflowMenuOptions: ExtraAction[] = [];
 
 	// read state via the lightweight overlay store, so toggling doesn't rebuild the feed
-	$: isRead = $postReadState.get(postView.post.id) ?? postView.read;
+	$: isRead = isPostRead(postView.post.id, postView.read, $postReadState, $profile);
 
 	$: {
 		const options: ExtraAction[] = [],

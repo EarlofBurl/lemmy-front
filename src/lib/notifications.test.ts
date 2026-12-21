@@ -5,10 +5,14 @@ import {
 	addInboxNotifications,
 	addNotification,
 	clearPendingNotificationUrls,
+	getInboxBaselineResult,
+	inboxBaselineStore,
+	isInboxNotification,
 	isMilestoneNotification,
 	NOTIFICATION_OPEN_EVENT,
 	notificationActionUrl,
 	markAllNotificationsRead,
+	markInboxItemRead,
 	markInboxNotificationsRead,
 	markNotificationRead,
 	milestoneNotificationMatchesAccount,
@@ -16,11 +20,16 @@ import {
 	notificationMatchesBell,
 	notificationList,
 	normalizeNotificationUrl,
+	notifyNewUnread,
 	removeNotification,
 	sendNotification,
 	unreadNotificationCount,
 	updateInboxBaseline
 } from './notifications';
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
 
 describe('notification list', () => {
 	beforeEach(() => {
@@ -46,18 +55,22 @@ describe('notification list', () => {
 	it('marks all read', () => {
 		addNotification({ title: 'a', body: 'b' });
 		addNotification({ title: 'c', body: 'd' });
-		markAllNotificationsRead();
+		markAllNotificationsRead(notificationAccountScope('lemmy.world', 'alice'));
 		expect(get(unreadNotificationCount)).toBe(0);
 	});
 
-	it('inbox summaries auto-clear but others stay unread', () => {
-		addNotification({ title: 'inbox', body: 'x', url: '/lemmy.world/inbox' });
-		addNotification({ title: '100 upvotes!', body: 'y', url: '/lemmy.world/post/5' });
-		markInboxNotificationsRead();
+	it('inbox summaries auto-clear only for the current account', () => {
+		const alice = notificationAccountScope('lemmy.world', 'alice'),
+			bob = notificationAccountScope('lemmy.world', 'bob');
+		addNotification({ title: 'alice inbox', body: 'x', kind: 'inbox', scope: alice });
+		addNotification({ title: 'bob inbox', body: 'y', kind: 'inbox', scope: bob });
+		addNotification({ title: '100 upvotes!', body: 'z', url: '/lemmy.world/post/5' });
+		markInboxNotificationsRead(alice);
 		const list = get(notificationList);
-		expect(list.find((n) => n.title === 'inbox')?.read).toBe(true);
+		expect(list.find((n) => n.title === 'alice inbox')?.read).toBe(true);
+		expect(list.find((n) => n.title === 'bob inbox')?.read).toBe(false);
 		expect(list.find((n) => n.title === '100 upvotes!')?.read).toBe(false);
-		expect(get(unreadNotificationCount)).toBe(1);
+		expect(get(unreadNotificationCount)).toBe(2);
 	});
 
 	it('dedupes entries by key and refreshes details without resetting identity or read state', () => {
@@ -109,23 +122,65 @@ describe('notification list', () => {
 });
 
 describe('updateInboxBaseline', () => {
-	it('seeds on first run, then only reports actual changes', () => {
-		// fresh instance name => seeds
-		expect(updateInboxBaseline('a.example', 3)).toBe('seeded');
-		// unchanged count (e.g. after a page reload) => no re-trigger
-		expect(updateInboxBaseline('a.example', 3)).toBe('same');
-		// growth => notify once
-		expect(updateInboxBaseline('a.example', 5)).toBe('grew');
-		// same again (reload) => no re-trigger
-		expect(updateInboxBaseline('a.example', 5)).toBe('same');
-		// user read the inbox => dropped
-		expect(updateInboxBaseline('a.example', 1)).toBe('dropped');
-		expect(updateInboxBaseline('a.example', 1)).toBe('same');
+	beforeEach(() => {
+		inboxBaselineStore.set(null);
 	});
 
-	it('seeds again when the instance changes', () => {
-		expect(updateInboxBaseline('b.example', 2)).toBe('seeded');
-		expect(updateInboxBaseline('b.example', 2)).toBe('same');
+	it('seeds on first run, then only reports actual changes', () => {
+		expect(updateInboxBaseline('a.example', 'alice', 3)).toBe('seeded');
+		expect(updateInboxBaseline('a.example', 'alice', 3)).toBe('same');
+		expect(updateInboxBaseline('a.example', 'alice', 5)).toBe('grew');
+		expect(updateInboxBaseline('a.example', 'alice', 5)).toBe('same');
+		expect(updateInboxBaseline('a.example', 'alice', 1)).toBe('dropped');
+		expect(updateInboxBaseline('a.example', 'alice', 1)).toBe('same');
+	});
+
+	it('keeps independent baselines for two accounts on the same instance', () => {
+		expect(updateInboxBaseline('a.example', 'alice', 5)).toBe('seeded');
+		expect(updateInboxBaseline('a.example', 'bob', 1)).toBe('seeded');
+		expect(updateInboxBaseline('a.example', 'bob', 2)).toBe('grew');
+		expect(updateInboxBaseline('a.example', 'alice', 5)).toBe('same');
+		expect(updateInboxBaseline('a.example', 'bob', 2)).toBe('same');
+		expect(get(inboxBaselineStore)).toMatchObject({
+			version: 2,
+			totals: { 'a.example:alice': 5, 'a.example:bob': 2 }
+		});
+	});
+
+	it('compares without committing so canceled async work can be retried', () => {
+		expect(getInboxBaselineResult('a.example', 'alice', 3)).toBe('seeded');
+		expect(getInboxBaselineResult('a.example', 'alice', 3)).toBe('seeded');
+		expect(get(inboxBaselineStore)).toBeNull();
+		expect(updateInboxBaseline('a.example', 'alice', 3)).toBe('seeded');
+		expect(getInboxBaselineResult('a.example', 'alice', 3)).toBe('same');
+	});
+
+	it('tracks detail and OS notification baselines independently', () => {
+		expect(getInboxBaselineResult('a.example', 'alice', 3, 'details')).toBe('seeded');
+		expect(getInboxBaselineResult('a.example', 'alice', 3, 'notification')).toBe('seeded');
+		updateInboxBaseline('a.example', 'alice', 3, 'details');
+		expect(getInboxBaselineResult('a.example', 'alice', 3, 'notification')).toBe('seeded');
+		updateInboxBaseline('a.example', 'alice', 3, 'notification');
+		expect(getInboxBaselineResult('a.example', 'alice', 3, 'details')).toBe('same');
+		expect(getInboxBaselineResult('a.example', 'alice', 3, 'notification')).toBe('same');
+
+		expect(updateInboxBaseline('a.example', 'alice', 5, 'details')).toBe('grew');
+		expect(getInboxBaselineResult('a.example', 'alice', 5, 'notification')).toBe('grew');
+		expect(get(inboxBaselineStore)).toMatchObject({
+			version: 2,
+			totals: { 'a.example:alice': 5 },
+			notificationTotals: { 'a.example:alice': 3 }
+		});
+	});
+
+	it('does not assign a legacy per-instance baseline to an account', () => {
+		inboxBaselineStore.set({ instance: 'a.example', total: 5 });
+		expect(updateInboxBaseline('a.example', 'alice', 5)).toBe('seeded');
+		expect(updateInboxBaseline('a.example', 'alice', 5)).toBe('same');
+		expect(get(inboxBaselineStore)).toMatchObject({
+			version: 2,
+			totals: { 'a.example:alice': 5 }
+		});
 	});
 });
 
@@ -287,7 +342,12 @@ describe('account-scoped milestone notifications', () => {
 			kind: 'milestone',
 			scope: notificationAccountScope('lemmy.world', 'alice')
 		})!;
-		const inbox = addNotification({ title: 'New reply', body: '', kind: 'inbox' })!;
+		const inbox = addNotification({
+			title: 'New reply',
+			body: '',
+			kind: 'inbox',
+			scope: notificationAccountScope('lemmy.world', 'alice')
+		})!;
 
 		expect(notificationMatchesBell(milestone, 'lemmy.world', 'alice', false)).toBe(false);
 		expect(notificationMatchesBell(milestone, 'lemmy.world', 'alice', true)).toBe(true);
@@ -323,6 +383,32 @@ describe('account-scoped milestone notifications', () => {
 	});
 });
 
+describe('account-scoped inbox notifications', () => {
+	beforeEach(() => {
+		notificationList.set([]);
+	});
+
+	it('filters the bell and read-all by account and hides unscoped legacy entries', () => {
+		const aliceScope = notificationAccountScope('lemmy.world', 'alice'),
+			bobScope = notificationAccountScope('lemmy.world', 'bob'),
+			alice = addNotification({ title: 'Alice reply', body: 'a', kind: 'inbox', scope: aliceScope })!,
+			bob = addNotification({ title: 'Bob reply', body: 'b', kind: 'inbox', scope: bobScope })!,
+			legacy = addNotification({ title: 'Legacy reply', body: 'old', kind: 'inbox' })!;
+
+		expect(isInboxNotification(alice)).toBe(true);
+		expect(isMilestoneNotification(alice)).toBe(false);
+		expect(notificationMatchesBell(alice, 'lemmy.world', 'alice', false)).toBe(true);
+		expect(notificationMatchesBell(alice, 'lemmy.world', 'bob', false)).toBe(false);
+		expect(notificationMatchesBell(legacy, 'lemmy.world', 'alice', false)).toBe(false);
+
+		markAllNotificationsRead(aliceScope);
+		const list = get(notificationList);
+		expect(list.find((n) => n.id === alice.id)?.read).toBe(true);
+		expect(list.find((n) => n.id === bob.id)?.read).toBe(false);
+		expect(list.find((n) => n.id === legacy.id)?.read).toBe(false);
+	});
+});
+
 describe('inbox notification details', () => {
 	const reply = {
 		comment: {
@@ -340,7 +426,8 @@ describe('inbox notification details', () => {
 		return {
 			getReplies: vi.fn().mockResolvedValue({ replies: [reply] }),
 			getPersonMentions: vi.fn().mockResolvedValue({ mentions: [] }),
-			getPrivateMessages: vi.fn().mockResolvedValue({ private_messages: [] })
+			getPrivateMessages: vi.fn().mockResolvedValue({ private_messages: [] }),
+			markCommentReplyAsRead: vi.fn().mockResolvedValue({})
 		} as unknown as LemmyHttp;
 	}
 
@@ -349,7 +436,7 @@ describe('inbox notification details', () => {
 	});
 
 	it('adds a normalized reply snippet with sender, community, image and deep link', async () => {
-		await addInboxNotifications(mockClient(), 'piefed.zip');
+		await addInboxNotifications(mockClient(), 'piefed.zip', 'alice');
 		const list = get(notificationList);
 		expect(list).toHaveLength(1);
 		expect(list[0]).toMatchObject({
@@ -358,8 +445,9 @@ describe('inbox notification details', () => {
 			community: 'science',
 			image: 'https://piefed.zip/pictrs/image/thumb.png',
 			url: '/piefed.zip/comment/42',
-			key: 'inbox:reply:7',
-			kind: 'inbox'
+			key: 'inbox:reply:7:piefed.zip:alice',
+			kind: 'inbox',
+			scope: 'piefed.zip:alice'
 		});
 	});
 
@@ -368,12 +456,13 @@ describe('inbox notification details', () => {
 			title: 'Old title',
 			body: '',
 			url: '/piefed.zip/comment/42',
-			key: 'inbox:reply:7',
-			kind: 'inbox'
+			key: 'inbox:reply:7:piefed.zip:alice',
+			kind: 'inbox',
+			scope: 'piefed.zip:alice'
 		})!;
 		markNotificationRead(existing.id);
 
-		await addInboxNotifications(mockClient(), 'piefed.zip');
+		await addInboxNotifications(mockClient(), 'piefed.zip', 'alice');
 		const list = get(notificationList);
 		expect(list).toHaveLength(1);
 		expect(list[0]).toMatchObject({
@@ -383,5 +472,80 @@ describe('inbox notification details', () => {
 			title: 'New reply from Sxan@piefed.zip',
 			body: 'A reply with details'
 		});
+	});
+
+	it('uses different dedupe keys for different accounts', async () => {
+		await addInboxNotifications(mockClient(), 'piefed.zip', 'alice');
+		await addInboxNotifications(mockClient(), 'piefed.zip', 'bob');
+		const list = get(notificationList);
+		expect(list).toHaveLength(2);
+		expect(new Set(list.map((n) => n.key)).size).toBe(2);
+		expect(list.map((n) => n.scope).sort()).toEqual(['piefed.zip:alice', 'piefed.zip:bob']);
+	});
+
+	it('does not add stale entries after an account change during fetching', async () => {
+		const client = mockClient();
+		let resolveReplies!: (value: { replies: (typeof reply)[] }) => void;
+		client.getReplies = vi.fn().mockReturnValue(
+			new Promise((resolve) => {
+				resolveReplies = resolve;
+			})
+		);
+		let current = true;
+		const pending = addInboxNotifications(client, 'piefed.zip', 'alice', () => current);
+		current = false;
+		resolveReplies({ replies: [reply] });
+		await pending;
+		expect(get(notificationList)).toHaveLength(0);
+	});
+
+	it('marks the originating inbox item read with a scoped key', async () => {
+		const client = mockClient();
+		await markInboxItemRead(client, 'inbox:reply:7:piefed.zip:alice');
+		expect(client.markCommentReplyAsRead).toHaveBeenCalledWith({ comment_reply_id: 7, read: true });
+	});
+
+	it('does not send an OS notification after an account change during fetching', async () => {
+		class MockNotification {
+			static permission = 'granted';
+			static instances: MockNotification[] = [];
+			constructor() {
+				MockNotification.instances.push(this);
+			}
+		}
+		vi.stubGlobal('Notification', MockNotification);
+		const client = mockClient();
+		let resolveReplies!: (value: { replies: (typeof reply)[] }) => void;
+		client.getReplies = vi.fn().mockReturnValue(
+			new Promise((resolve) => {
+				resolveReplies = resolve;
+			})
+		);
+		let current = true;
+		const pending = notifyNewUnread(client, 'piefed.zip', { replies: 1, mentions: 0, pms: 0 }, () => current);
+		current = false;
+		resolveReplies({ replies: [reply] });
+		await expect(pending).resolves.toBe('stale');
+		expect(MockNotification.instances).toHaveLength(0);
+	});
+
+	it('reports sent and unavailable OS notification results', async () => {
+		class MockNotification {
+			static permission = 'granted';
+			static instances: MockNotification[] = [];
+			constructor() {
+				MockNotification.instances.push(this);
+			}
+		}
+		vi.stubGlobal('Notification', MockNotification);
+		const client = mockClient();
+		await expect(notifyNewUnread(client, 'piefed.zip', { replies: 1, mentions: 0, pms: 0 })).resolves.toBe('sent');
+		expect(MockNotification.instances).toHaveLength(1);
+
+		MockNotification.permission = 'denied';
+		await expect(notifyNewUnread(client, 'piefed.zip', { replies: 1, mentions: 0, pms: 0 })).resolves.toBe(
+			'unavailable'
+		);
+		expect(MockNotification.instances).toHaveLength(1);
 	});
 });

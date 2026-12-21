@@ -12,7 +12,29 @@ import type {
 import { derived, get } from 'svelte/store';
 import { localStorageBackedStore } from './utils';
 import { nameAtInstance } from './nav-utils';
-import { isTauri } from './tauri';
+import { isTauri, loadNotificationPlugin, loadWindowApi } from './tauri';
+import { accountScope } from './account-scope';
+
+export const NOTIFICATION_IPC_TIMEOUT_MS = 10_000;
+export const NOTIFICATION_SNIPPET_TIMEOUT_MS = 5_000;
+
+/**
+ * Bounds one external wait. A late operation only settles an already-decided
+ * race; it must not resume the notification workflow or commit an old baseline.
+ */
+async function withNotificationTimeout<T>(operation: () => Promise<T>, fallback: T, timeoutMS: number): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<T>((resolve) => {
+		timer = setTimeout(() => resolve(fallback), timeoutMS);
+	});
+	try {
+		return await Promise.race([Promise.resolve().then(operation), timeout]);
+	} finally {
+		if (timer !== undefined) {
+			clearTimeout(timer);
+		}
+	}
+}
 
 /*
  * In-app notification list (the bell dropdown in the header), persisted to
@@ -48,9 +70,7 @@ export function normalizeNotificationUrl(url: string): string {
 	return url.replace(/^(\/[^/]+)\/c\/[^/]+\/post\/(\d+)\/?$/, '$1/post/$2');
 }
 
-export function notificationAccountScope(instance: string, username: string | undefined): string {
-	return `${instance.toLowerCase()}:${(username ?? '').toLowerCase()}`;
-}
+export const notificationAccountScope = accountScope;
 
 // Milestone history is account-specific. Legacy entries had no scope: never
 // resurrect an unread one on a new login, but keep read history on the same
@@ -73,8 +93,18 @@ export function milestoneNotificationMatchesAccount(
 }
 
 export function isMilestoneNotification(n: AppNotification): boolean {
-	// The title check covers entries written before `kind` was introduced.
-	return n.kind === 'milestone' || n.scope !== undefined || /\bupvotes?!/i.test(n.title);
+	if (n.kind) {
+		return n.kind === 'milestone';
+	}
+	// The title and scope checks cover entries written before `kind` was introduced.
+	return n.scope !== undefined || /\bupvotes?!/i.test(n.title);
+}
+
+export function isInboxNotification(n: AppNotification): boolean {
+	if (n.kind) {
+		return n.kind === 'inbox';
+	}
+	return n.key?.startsWith('inbox:') === true || n.url?.endsWith('/inbox') === true;
 }
 
 /** Bell visibility without deleting persisted history while the opt-in is off. */
@@ -84,10 +114,15 @@ export function notificationMatchesBell(
 	username: string | undefined,
 	upvoteMilestoneNotifications: boolean
 ): boolean {
-	if (!isMilestoneNotification(n)) {
-		return true;
+	if (isMilestoneNotification(n)) {
+		return upvoteMilestoneNotifications && milestoneNotificationMatchesAccount(n, instance, username, false);
 	}
-	return upvoteMilestoneNotifications && milestoneNotificationMatchesAccount(n, instance, username, false);
+	if (isInboxNotification(n)) {
+		// Unscoped legacy inbox entries cannot be assigned to an account safely.
+		// Keep them in storage, but do not show their snippets to another account.
+		return n.scope === notificationAccountScope(instance, username);
+	}
+	return true;
 }
 
 const NOTIFICATION_LIST_KEY = 'notification-list';
@@ -151,12 +186,14 @@ export function removeNotification(id: string): void {
 	notificationList.update((l) => l.filter((x) => x.id !== id));
 }
 
-export function markAllNotificationsRead(scope?: string, includeMilestones = true): void {
+export function markAllNotificationsRead(scope: string, includeMilestones = true): void {
 	notificationList.update((l) =>
 		l.map((x) => {
-			// Never clear another account's scoped history or hidden opted-out
-			// milestones. Unscoped legacy/inbox entries retain their behavior.
-			if (x.read || (!includeMilestones && isMilestoneNotification(x)) || (scope && x.scope && x.scope !== scope)) {
+			const accountScoped = isMilestoneNotification(x) || isInboxNotification(x);
+			const wrongAccount = accountScoped && x.scope !== scope;
+			// Never clear another account's history or hidden opted-out milestones.
+			// Generic unscoped entries retain their previous global behavior.
+			if (x.read || (!includeMilestones && isMilestoneNotification(x)) || wrongAccount) {
 				return x;
 			}
 			return { ...x, read: true };
@@ -166,47 +203,102 @@ export function markAllNotificationsRead(scope?: string, includeMilestones = tru
 
 // inbox entries are stale once the unread inbox count drops (the user read
 // their inbox), so they don't count as unread notifications anymore
-export function markInboxNotificationsRead(): void {
+export function markInboxNotificationsRead(scope: string): void {
 	notificationList.update((l) =>
-		l.map((x) => (x.kind === 'inbox' || x.url?.endsWith('/inbox') ? { ...x, read: true } : x))
+		l.map((x) => (isInboxNotification(x) && x.scope === scope ? { ...x, read: true } : x))
 	);
 }
 
 /*
- * Persisted per-instance baseline of the unread inbox count. Without it,
+ * Persisted per-account baselines of the unread inbox count. Without them,
  * every page reload would look like "the unread count grew" and re-fire the
- * notification (and write a duplicate entry into the bell dropdown). With it,
- * notifications only fire once per actual growth.
+ * notification (and write a duplicate entry into the bell dropdown).
  */
 const INBOX_BASELINE_KEY = 'inbox-unread-baseline';
-interface InboxBaseline {
+export interface LegacyInboxBaseline {
 	instance: string;
 	total: number;
 }
-const inboxBaseline = localStorageBackedStore<InboxBaseline | null>(INBOX_BASELINE_KEY, null);
+export interface InboxBaselineV2 {
+	version: 2;
+	totals: Record<string, number>;
+	notificationTotals?: Record<string, number>;
+}
+export const inboxBaselineStore = localStorageBackedStore<InboxBaselineV2 | LegacyInboxBaseline | null>(
+	INBOX_BASELINE_KEY,
+	null
+);
+
+function isV2Baseline(value: InboxBaselineV2 | LegacyInboxBaseline | null): value is InboxBaselineV2 {
+	return (
+		value !== null &&
+		'version' in value &&
+		value.version === 2 &&
+		typeof value.totals === 'object' &&
+		value.totals !== null &&
+		!Array.isArray(value.totals)
+	);
+}
 
 export type InboxBaselineResult = 'seeded' | 'grew' | 'dropped' | 'same';
+export type InboxBaselineChannel = 'details' | 'notification';
 
-export function updateInboxBaseline(instance: string, total: number): InboxBaselineResult {
-	const prev = get(inboxBaseline);
-	if (!prev || prev.instance !== instance) {
-		inboxBaseline.set({ instance, total });
+function baselineState(instance: string, username: string | undefined, channel: InboxBaselineChannel) {
+	const scope = notificationAccountScope(instance, username),
+		stored = get(inboxBaselineStore),
+		// A legacy per-instance value has no username and must not be assigned
+		// to whichever account happens to log in first after the upgrade.
+		totals = isV2Baseline(stored) ? { ...stored.totals } : {},
+		notificationTotals = isV2Baseline(stored) ? { ...(stored.notificationTotals ?? {}) } : {},
+		values = channel === 'notification' ? notificationTotals : totals;
+	return {
+		scope,
+		totals,
+		notificationTotals,
+		values,
+		previous: values[scope] as number | undefined
+	};
+}
+
+function baselineResult(previous: number | undefined, total: number): InboxBaselineResult {
+	if (previous === total) {
+		return 'same';
+	}
+	if (previous === undefined) {
 		return 'seeded';
 	}
-	if (total > prev.total) {
-		inboxBaseline.set({ instance, total });
-		return 'grew';
+	return total > previous ? 'grew' : 'dropped';
+}
+
+/** Compare without committing, so canceled async work can be retried later. */
+export function getInboxBaselineResult(
+	instance: string,
+	username: string | undefined,
+	total: number,
+	channel: InboxBaselineChannel = 'details'
+): InboxBaselineResult {
+	return baselineResult(baselineState(instance, username, channel).previous, total);
+}
+
+export function updateInboxBaseline(
+	instance: string,
+	username: string | undefined,
+	total: number,
+	channel: InboxBaselineChannel = 'details'
+): InboxBaselineResult {
+	const { scope, totals, notificationTotals, values, previous } = baselineState(instance, username, channel),
+		result = baselineResult(previous, total);
+	if (result === 'same') {
+		return result;
 	}
-	if (total < prev.total) {
-		inboxBaseline.set({ instance, total });
-		return 'dropped';
-	}
-	return 'same';
+	values[scope] = total;
+	inboxBaselineStore.set({ version: 2, totals, notificationTotals });
+	return result;
 }
 
 export async function requestNotificationPermission(): Promise<boolean> {
 	if (isTauri) {
-		const { isPermissionGranted, requestPermission } = await import('@tauri-apps/plugin-notification');
+		const { isPermissionGranted, requestPermission } = await loadNotificationPlugin();
 		if (await isPermissionGranted()) {
 			return true;
 		}
@@ -242,26 +334,51 @@ export function notificationActionUrl(
 	return typeof url === 'string' ? normalizeNotificationUrl(url) : undefined;
 }
 
-export async function sendNotification(title: string, body: string, url?: string): Promise<void> {
+export async function sendNotification(title: string, body: string, url?: string): Promise<boolean> {
 	if (isTauri) {
-		const { isPermissionGranted, sendNotification: send } = await import('@tauri-apps/plugin-notification');
-		if (await isPermissionGranted()) {
-			send({ title, body, ...(url ? { extra: { url: normalizeNotificationUrl(url) } } : {}) });
+		const plugin = await withNotificationTimeout<typeof import('@tauri-apps/plugin-notification') | null>(
+			() => loadNotificationPlugin(),
+			null,
+			NOTIFICATION_IPC_TIMEOUT_MS
+		);
+		if (!plugin) {
+			return false;
 		}
-		return;
+		const granted = await withNotificationTimeout<boolean | null>(
+			() => plugin.isPermissionGranted(),
+			null,
+			NOTIFICATION_IPC_TIMEOUT_MS
+		);
+		if (granted !== true) {
+			return false;
+		}
+		return withNotificationTimeout(
+			async () => {
+				await plugin.sendNotification({
+					title,
+					body,
+					...(url ? { extra: { url: normalizeNotificationUrl(url) } } : {})
+				});
+				return true;
+			},
+			false,
+			NOTIFICATION_IPC_TIMEOUT_MS
+		);
 	}
 
-	if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-		const n = new Notification(title, { body });
-		// Navigation happens only for an explicit click, never when the
-		// notification is displayed, the tab gains focus or the app reloads.
-		n.onclick = () => {
-			window.focus();
-			if (url) {
-				openNotificationUrl(url);
-			}
-		};
+	if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+		return false;
 	}
+	const n = new Notification(title, { body });
+	// Navigation happens only for an explicit click, never when the
+	// notification is displayed, the tab gains focus or the app reloads.
+	n.onclick = () => {
+		window.focus();
+		if (url) {
+			openNotificationUrl(url);
+		}
+	};
+	return true;
 }
 
 // Legacy builds queued URLs when showing a notification and navigated on the
@@ -276,11 +393,13 @@ export function clearPendingNotificationUrls(): void {
 	}
 }
 
-interface UnreadCounts {
+export interface UnreadCounts {
 	replies: number;
 	mentions: number;
 	pms: number;
 }
+
+type SnippetResponses = [GetRepliesResponse | null, GetPersonMentionsResponse | null, PrivateMessagesResponse | null];
 
 function snippetOf(text: string, max = 120): string {
 	const clean = text.replace(/\s+/g, ' ').trim();
@@ -292,12 +411,24 @@ const INBOX_NOTIF_MAX = 8;
 
 // one dropdown entry per newest unread inbox item (reply / mention / PM) with
 // sender, community, post thumbnail, snippet and a deep link to the item
-export async function addInboxNotifications(client: LemmyHttp, instance: string): Promise<void> {
+export async function addInboxNotifications(
+	client: LemmyHttp,
+	instance: string,
+	username: string | undefined,
+	isCurrent: () => boolean = () => true
+): Promise<void> {
+	const scope = notificationAccountScope(instance, username);
+	if (!isCurrent()) {
+		return;
+	}
 	const [replies, mentions, pms] = await Promise.all([
 		client.getReplies({ unread_only: true, limit: INBOX_ITEM_LIMIT }).catch(() => null),
 		client.getPersonMentions({ unread_only: true, limit: INBOX_ITEM_LIMIT }).catch(() => null),
 		client.getPrivateMessages({ unread_only: true, limit: INBOX_ITEM_LIMIT }).catch(() => null)
 	]);
+	if (!isCurrent()) {
+		return;
+	}
 
 	type Entry = { published: string; n: Parameters<typeof addNotification>[0] };
 	const entries: Entry[] = [];
@@ -311,7 +442,8 @@ export async function addInboxNotifications(client: LemmyHttp, instance: string)
 				community: nameAtInstance(r.community),
 				image: r.post.thumbnail_url ?? undefined,
 				kind: 'inbox',
-				key: `inbox:reply:${r.comment_reply.id}`
+				scope,
+				key: `inbox:reply:${r.comment_reply.id}:${scope}`
 			}
 		});
 	}
@@ -325,7 +457,8 @@ export async function addInboxNotifications(client: LemmyHttp, instance: string)
 				community: nameAtInstance(m.community),
 				image: m.post.thumbnail_url ?? undefined,
 				kind: 'inbox',
-				key: `inbox:mention:${m.person_mention.id}`
+				scope,
+				key: `inbox:mention:${m.person_mention.id}:${scope}`
 			}
 		});
 	}
@@ -337,13 +470,17 @@ export async function addInboxNotifications(client: LemmyHttp, instance: string)
 				body: snippetOf(p.private_message.content),
 				url: `/${instance}/message/${p.creator.id}`,
 				kind: 'inbox',
-				key: `inbox:pm:${p.private_message.id}`
+				scope,
+				key: `inbox:pm:${p.private_message.id}:${scope}`
 			}
 		});
 	}
 
 	entries.sort((a, b) => b.published.localeCompare(a.published));
 	for (const e of entries.slice(0, INBOX_NOTIF_MAX)) {
+		if (!isCurrent()) {
+			return;
+		}
 		addNotification(e.n);
 	}
 }
@@ -396,34 +533,74 @@ function newestSnippet(
 // called from the unread poll when the persisted inbox baseline grew
 // (see updateInboxBaseline): summarizes the newest unread items into one
 // OS/browser notification
-export async function notifyNewUnread(client: LemmyHttp, instance: string, counts: UnreadCounts): Promise<void> {
+export type UnreadNotificationResult = 'sent' | 'unavailable' | 'stale';
+
+export async function notifyNewUnread(
+	client: LemmyHttp,
+	instance: string,
+	counts: UnreadCounts,
+	isCurrent: () => boolean = () => true
+): Promise<UnreadNotificationResult> {
+	if (!isCurrent()) {
+		return 'stale';
+	}
 	if (!isTauri && typeof Notification === 'undefined') {
-		return;
+		return 'unavailable';
 	}
 
 	const total = counts.replies + counts.mentions + counts.pms;
 	if (total === 0) {
-		return;
+		return 'unavailable';
 	}
 
 	// the in-app unread badge is already visible when the window is focused
 	if (isTauri) {
-		const { getCurrentWindow } = await import('@tauri-apps/api/window');
-		if (await getCurrentWindow().isFocused()) {
-			return;
+		const windowApi = await withNotificationTimeout<typeof import('@tauri-apps/api/window') | null>(
+			() => loadWindowApi(),
+			null,
+			NOTIFICATION_IPC_TIMEOUT_MS
+		);
+		if (!isCurrent()) {
+			return 'stale';
+		}
+		if (!windowApi) {
+			return 'unavailable';
+		}
+		const focused = await withNotificationTimeout<boolean | null>(
+			() => windowApi.getCurrentWindow().isFocused(),
+			null,
+			NOTIFICATION_IPC_TIMEOUT_MS
+		);
+		if (!isCurrent()) {
+			return 'stale';
+		}
+		if (focused === null || focused) {
+			return 'unavailable';
 		}
 	}
 
-	const [replies, mentions, pms] = await Promise.all([
-		client.getReplies({ unread_only: true, limit: 3 }).catch(() => null),
-		client.getPersonMentions({ unread_only: true, limit: 3 }).catch(() => null),
-		client.getPrivateMessages({ unread_only: true, limit: 3 }).catch(() => null)
-	]);
+	const [replies, mentions, pms] = await withNotificationTimeout<SnippetResponses>(
+		() =>
+			Promise.all([
+				client.getReplies({ unread_only: true, limit: 3 }).catch(() => null),
+				client.getPersonMentions({ unread_only: true, limit: 3 }).catch(() => null),
+				client.getPrivateMessages({ unread_only: true, limit: 3 }).catch(() => null)
+			]),
+		[null, null, null],
+		NOTIFICATION_SNIPPET_TIMEOUT_MS
+	);
+	if (!isCurrent()) {
+		return 'stale';
+	}
 
 	const bits: string[] = [];
 	if (counts.replies) bits.push(`${counts.replies} ${counts.replies === 1 ? 'reply' : 'replies'}`);
 	if (counts.mentions) bits.push(`${counts.mentions} ${counts.mentions === 1 ? 'mention' : 'mentions'}`);
 	if (counts.pms) bits.push(`${counts.pms} ${counts.pms === 1 ? 'private message' : 'private messages'}`);
 
-	await sendNotification(`${total} new on ${instance}`, bits.join(', ') + newestSnippet(replies, mentions, pms));
+	const sent = await sendNotification(
+		`${total} new on ${instance}`,
+		bits.join(', ') + newestSnippet(replies, mentions, pms)
+	);
+	return sent ? 'sent' : 'unavailable';
 }

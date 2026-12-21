@@ -380,7 +380,6 @@
 	import { searchTypeOptionsFor } from '$lib/feed-filters';
 	import UpdateCheck from '$lib/UpdateCheck.svelte';
 	import {
-		notifyNewUnread,
 		clearPendingNotificationUrls,
 		NOTIFICATION_OPEN_EVENT,
 		openNotificationUrl,
@@ -395,6 +394,7 @@
 		markInboxNotificationsRead,
 		removeNotification,
 		normalizeNotificationUrl,
+		getInboxBaselineResult,
 		updateInboxBaseline,
 		type AppNotification
 	} from '$lib/notifications';
@@ -416,6 +416,8 @@
 	import { installFreezeDiagnostics, recordDiagnostic } from '$lib/freeze-diagnostics';
 	import { isTauri } from '$lib/tauri';
 	import { createHotkeyMapStore } from '$lib/hotkey-store';
+	import { PollController } from '$lib/poll-controller';
+	import { InboxNotificationCoordinator } from '$lib/inbox-notification-coordinator';
 
 	export let data;
 
@@ -469,7 +471,9 @@
 	// navigates or comes back to the tab — the 15min poll alone leaves the
 	// title stale after reading notifications. Debounced so rapid navigation
 	// doesn't hammer the instance.
-	let lastUnreadRefresh = 0;
+	let lastUnreadRefresh = 0,
+		unreadRequestSequence = 0,
+		reportRequestSequence = 0;
 	function scheduleUnreadRefresh() {
 		const now = Date.now();
 		if (now - lastUnreadRefresh < 30_000) {
@@ -547,45 +551,85 @@
 		void checkMilestones();
 	}
 
+	function isCurrentProfile(activeClient: typeof client, instance: string, username: string | undefined): boolean {
+		return client === activeClient && $profile.instance === instance && $profile.username === username && !!jwt;
+	}
+
 	async function checkUnread() {
 		if (!jwt) {
 			return;
 		}
+		const activeClient = client,
+			instance = $profile.instance,
+			username = $profile.username,
+			scope = notificationAccountScope(instance, username),
+			osNotificationsEnabled = $notificationsEnabled,
+			request = ++unreadRequestSequence,
+			isCurrent = () => request === unreadRequestSequence && isCurrentProfile(activeClient, instance, username);
 
-		const unread = await client.getUnreadCount();
-
-		const total = unread.replies + unread.mentions + unread.private_messages;
-		$unreadCount = total;
-
-		// the baseline is persisted, so a page reload with an unchanged unread
-		// count does NOT re-fire the notification or add dropdown entries;
-		// only actual growth does
-		const baselineResult = updateInboxBaseline($profile.instance, total);
-		const needsInboxDetails = $notificationList.some((n) => n.key?.startsWith('inbox:') && !n.body);
-		if (total > 0 && (baselineResult === 'grew' || baselineResult === 'seeded' || needsInboxDetails)) {
-			// New items are added on growth/seed. Existing entries with missing
-			// snippets are refreshed in place without changing their read state
-			// or firing another OS notification.
-			if (baselineResult === 'grew' || baselineResult === 'seeded') {
-				markInboxNotificationsRead();
+		try {
+			const unread = await activeClient.getUnreadCount();
+			if (!isCurrent()) {
+				return;
 			}
-			void addInboxNotifications(client, $profile.instance);
-		}
-		if (baselineResult === 'dropped') {
-			// the user read their inbox since the last poll
-			markInboxNotificationsRead();
-		}
 
-		if ($notificationsEnabled && baselineResult === 'grew') {
-			notifyNewUnread(client, $profile.instance, {
-				replies: unread.replies,
-				mentions: unread.mentions,
-				pms: unread.private_messages
-			});
+			const total = unread.replies + unread.mentions + unread.private_messages;
+			$unreadCount = total;
+
+			const detailsResult = getInboxBaselineResult(instance, username, total, 'details'),
+				actions: Promise<void>[] = [],
+				needsInboxDetails = $notificationList.some((n) => n.scope === scope && n.key?.startsWith('inbox:') && !n.body);
+			if (total > 0 && (detailsResult === 'grew' || detailsResult === 'seeded' || needsInboxDetails)) {
+				// New items are added on growth/seed. Existing entries with missing
+				// snippets are refreshed in place without changing their read state
+				// or firing another OS notification.
+				if (detailsResult === 'grew' || detailsResult === 'seeded') {
+					markInboxNotificationsRead(scope);
+				}
+				actions.push(
+					addInboxNotifications(activeClient, instance, username, isCurrent).then(() => {
+						if (isCurrent()) {
+							updateInboxBaseline(instance, username, total, 'details');
+						}
+					})
+				);
+			} else if (detailsResult !== 'same') {
+				updateInboxBaseline(instance, username, total, 'details');
+			}
+			if (detailsResult === 'dropped') {
+				// the user read their inbox since the last poll
+				markInboxNotificationsRead(scope);
+			}
+
+			// The coordinator serializes baseline reads, bounded notification sends and
+			// commits per account; other accounts remain independent.
+			actions.push(
+				inboxNotificationCoordinator.run({
+					client: activeClient,
+					instance,
+					username,
+					counts: {
+						replies: unread.replies,
+						mentions: unread.mentions,
+						pms: unread.private_messages
+					},
+					total,
+					osNotificationsEnabled,
+					isCurrent,
+					notificationsEnabled: () => $notificationsEnabled
+				})
+			);
+			await Promise.allSettled(actions);
+		} catch {
+			// Unsupported/rate-limited/offline — the next poll may retry.
 		}
 	}
 
 	function openNotification(n: AppNotification) {
+		if (n.scope && n.scope !== currentNotificationScope) {
+			return;
+		}
+		const activeClient = client;
 		markNotificationRead(n.id);
 		if (n.url) {
 			goto(normalizeNotificationUrl(n.url));
@@ -593,7 +637,7 @@
 		// opening an inbox notification also marks the reply/mention/PM as
 		// read on the server, so the unread count (and "(n)" tab title) drops
 		if (n.kind === 'inbox') {
-			void markInboxItemRead(client, n.key).then(() => {
+			void markInboxItemRead(activeClient, n.key).then(() => {
 				lastUnreadRefresh = 0;
 				scheduleUnreadRefresh();
 			});
@@ -604,9 +648,21 @@
 		if (!jwt || !isModerator || !canModerate) {
 			return;
 		}
+		const activeClient = client,
+			instance = $profile.instance,
+			username = $profile.username,
+			request = ++reportRequestSequence;
 
 		try {
-			const unread = await client.getReportCount({});
+			const unread = await activeClient.getReportCount({});
+			if (
+				request !== reportRequestSequence ||
+				!isCurrentProfile(activeClient, instance, username) ||
+				!isModerator ||
+				!canModerate
+			) {
+				return;
+			}
 			$unreadReportCount = unread.post_reports + unread.comment_reports;
 		} catch {
 			// Unsupported/rate-limited/offline — the next poll may retry.
@@ -756,11 +812,40 @@
 	const unreadPollMS = 1000 * 60 * 15;
 	// if you're a moderator you want to be alerted of stuff faster
 	const unreadReportPollMS = 1000 * 60 * 1;
-	let pollIntervals: ReturnType<typeof setInterval>[] = [],
+	const polls = new PollController<string>(),
+		inboxNotificationCoordinator = new InboxNotificationCoordinator();
+	let pollingMounted = false,
 		headerResizeObserver: ResizeObserver,
 		destroyFreezeDiagnostics: (() => void) | undefined,
 		notificationActionUnlisten: (() => Promise<void>) | undefined,
 		notificationLayoutDestroyed = false;
+
+	function syncPolling(scope: string, activeClient: typeof client, active: boolean): void {
+		const change = polls.sync(scope, activeClient, active, [
+			{ intervalMS: unreadPollMS, callback: () => void checkUnread() },
+			{ intervalMS: unreadReportPollMS, callback: () => void checkUnreadReports() },
+			{ intervalMS: unreadPollMS, callback: () => void checkMilestones() }
+		]);
+		if (change === 'unchanged') {
+			return;
+		}
+		unreadRequestSequence++;
+		reportRequestSequence++;
+		if (change === 'identity') {
+			$unreadCount = 0;
+			$unreadReportCount = 0;
+			if (active) {
+				void checkUnread();
+				void checkUnreadReports();
+			}
+		}
+		// A client-only replacement keeps the current counters and waits for
+		// the next scheduled poll instead of flickering and refetching immediately.
+	}
+
+	$: if (pollingMounted) {
+		syncPolling(currentNotificationScope, client, !!jwt);
+	}
 
 	onMount(async () => {
 		notificationLayoutDestroyed = false;
@@ -811,23 +896,16 @@
 		// returning to the tab refreshes read state without opening posts
 		window.addEventListener('focus', onWindowFocus);
 
-		if (!jwt) {
-			return;
-		}
-
-		checkUnread();
-		checkUnreadReports();
-
-		pollIntervals = [
-			setInterval(checkUnread, unreadPollMS),
-			setInterval(checkUnreadReports, unreadReportPollMS),
-			setInterval(checkMilestones, unreadPollMS)
-		];
+		pollingMounted = true;
+		syncPolling(currentNotificationScope, client, !!jwt);
 	});
 
 	onDestroy(() => {
 		notificationLayoutDestroyed = true;
-		pollIntervals.forEach(clearInterval);
+		pollingMounted = false;
+		polls.destroy();
+		unreadRequestSequence++;
+		reportRequestSequence++;
 		headerResizeObserver?.disconnect();
 		destroyFreezeDiagnostics?.();
 		window.removeEventListener('focus', onWindowFocus);

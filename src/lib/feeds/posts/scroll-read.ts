@@ -1,7 +1,8 @@
 import { browser } from '$app/environment';
 import { get, writable } from 'svelte/store';
-import type { PostView } from 'lemmy-js-client';
-import { profile } from '$lib/profiles/profiles';
+import type { LemmyHttp, PostView } from 'lemmy-js-client';
+import { profile, profiles, type Profile } from '$lib/profiles/profiles';
+import { accountScope } from '$lib/account-scope';
 import { getVirtualFeedScrollableElement } from '$lib/virtual-feed';
 import type { ContentView, ContentViewPost, ContentViewStore } from '$lib/content-views';
 import { loadFeedData } from '$lib/feed-query';
@@ -25,19 +26,34 @@ const observers = new Map<Element | null, IntersectionObserver>();
 
 // batched mark-read requests: scrolling marks many posts in quick
 // succession, one API call per post quickly hits an instance's rate
-// limit. posts are queued and flushed together instead.
-const readQueue = new Map<number, boolean>();
+// limit. posts are queued per account and flushed together instead.
+interface AccountReadQueue {
+	client: LemmyHttp;
+	changes: Map<number, boolean>;
+}
+const readQueue = new Map<string, AccountReadQueue>();
+let readQueueSize = 0;
 let flushTimeout: ReturnType<typeof setTimeout> | undefined;
 const FLUSH_DELAY_MS = 2000;
 const FLUSH_BATCH_SIZE = 50;
 
-// lightweight read-state overlay (postId -> read), so toggling a post's read
-// state doesn't rebuild the whole feed store (which would re-render every
-// visible post). Components read this instead of postView.read.
-export const postReadState = writable<Map<number, boolean>>(new Map());
+// lightweight read-state overlay (account + postId -> read), so toggling a
+// post's read state doesn't rebuild the whole feed store. Components read this
+// instead of postView.read.
+export const postReadState = writable<Map<string, boolean>>(new Map());
 
-export function isPostRead(postId: number, fallback: boolean): boolean {
-	return get(postReadState).get(postId) ?? fallback;
+function readStateKey(scope: string, postId: number): string {
+	return `${scope}:${postId}`;
+}
+
+export function isPostRead(
+	postId: number,
+	fallback: boolean,
+	state: Map<string, boolean> = get(postReadState),
+	activeProfile: Pick<Profile, 'instance' | 'username'> = get(profile)
+): boolean {
+	const scope = accountScope(activeProfile.instance, activeProfile.username);
+	return state.get(readStateKey(scope, postId)) ?? fallback;
 }
 
 function getObserver(root: Element | null): IntersectionObserver {
@@ -81,21 +97,33 @@ function getObserver(root: Element | null): IntersectionObserver {
 // toggle. the local state updates immediately, the api call is queued
 // and flushed in batches
 export function setPostRead(postId: number, read: boolean) {
-	const { loggedIn } = get(profile);
-	if (!loggedIn) {
+	const activeProfile = get(profile);
+	if (!activeProfile.loggedIn) {
 		return;
 	}
+	const scope = accountScope(activeProfile.instance, activeProfile.username);
 	// update only the lightweight read-state overlay, rebuilding the whole
 	// feed store here would re-render every visible post on each mark
 	postReadState.update((m) => {
 		const next = new Map(m);
-		next.set(postId, read);
+		next.set(readStateKey(scope, postId), read);
 		return next;
 	});
-	// last write wins, so toggling a post back and forth is sent once
-	readQueue.set(postId, read);
-	if (readQueue.size >= FLUSH_BATCH_SIZE) {
-		flushReadQueue();
+
+	// last write wins per account/post, so toggling a post back and forth is sent once
+	const queued = readQueue.get(scope);
+	if (queued) {
+		if (!queued.changes.has(postId)) {
+			readQueueSize++;
+		}
+		queued.client = activeProfile.client;
+		queued.changes.set(postId, read);
+	} else {
+		readQueue.set(scope, { client: activeProfile.client, changes: new Map([[postId, read]]) });
+		readQueueSize++;
+	}
+	if (readQueueSize >= FLUSH_BATCH_SIZE) {
+		void flushReadQueue();
 		return;
 	}
 	if (!flushTimeout) {
@@ -111,24 +139,32 @@ async function flushReadQueue() {
 	if (readQueue.size === 0) {
 		return;
 	}
-	const { client, loggedIn } = get(profile);
-	if (!loggedIn) {
-		readQueue.clear();
+	const batches = Array.from(readQueue.entries());
+	readQueue.clear();
+	readQueueSize = 0;
+	if (!get(profile).loggedIn) {
 		return;
 	}
-	// group by read direction so one flush can mark and unmark together
-	const groups = new Map<boolean, number[]>();
-	for (const [postId, read] of readQueue) {
-		const ids = groups.get(read) ?? [];
-		ids.push(postId);
-		groups.set(read, ids);
-	}
-	readQueue.clear();
-	for (const [read, postIds] of groups) {
-		try {
-			await client.markPostAsRead({ post_ids: postIds, read });
-		} catch (e) {
-			console.error('failed to mark posts as read', e);
+	for (const [scope, batch] of batches) {
+		// A switch may finish with the originating account's client. Removed
+		// accounts and a guest context must not write in the background.
+		const accountStillExists = get(profiles).some((p) => p.jwt && accountScope(p.instance, p.username) === scope);
+		if (!accountStillExists) {
+			continue;
+		}
+		// group by read direction so one flush can mark and unmark together
+		const groups = new Map<boolean, number[]>();
+		for (const [postId, read] of batch.changes) {
+			const ids = groups.get(read) ?? [];
+			ids.push(postId);
+			groups.set(read, ids);
+		}
+		for (const [read, postIds] of groups) {
+			try {
+				await batch.client.markPostAsRead({ post_ids: postIds, read });
+			} catch (e) {
+				console.error('failed to mark posts as read', e);
+			}
 		}
 	}
 }
@@ -183,11 +219,11 @@ export interface ReadSyncQuery {
 
 // pure: merge server read flags into the local overlay. pending local
 // toggles (not yet sent to the server) always win over the server state
-export function mergeReadState(
-	current: Map<number, boolean>,
-	updates: Map<number, boolean>,
-	pending: Set<number>
-): Map<number, boolean> {
+export function mergeReadState<Key>(
+	current: Map<Key, boolean>,
+	updates: Map<Key, boolean>,
+	pending: Set<Key>
+): Map<Key, boolean> {
 	let changed = false;
 	const next = new Map(current);
 	for (const [id, read] of updates) {
@@ -210,15 +246,20 @@ const READ_SYNC_MIN_INTERVAL_MS = 30_000;
 // how many feed pages to re-fetch at most when looking for the cached posts
 const READ_SYNC_MAX_PAGES = 3;
 
-let lastReadSyncAt = 0;
-let lastReadSyncRequest: { query: ReadSyncQuery; postIds: Set<number> } | undefined;
+interface ReadSyncRequest {
+	scope: string;
+	query: ReadSyncQuery;
+	postIds: Set<number>;
+}
+let lastReadSyncRequest: ReadSyncRequest | undefined;
+const lastReadSyncAtByAccount = new Map<string, number>();
 
 export function syncReadStatesForCachedFeed(query: ReadSyncQuery, items: ContentView[]): void {
 	if (!browser) {
 		return;
 	}
-	const { loggedIn } = get(profile);
-	if (!loggedIn) {
+	const activeProfile = get(profile);
+	if (!activeProfile.loggedIn) {
 		return;
 	}
 	const postIds = new Set<number>();
@@ -230,7 +271,11 @@ export function syncReadStatesForCachedFeed(query: ReadSyncQuery, items: Content
 	if (postIds.size === 0) {
 		return;
 	}
-	lastReadSyncRequest = { query, postIds };
+	lastReadSyncRequest = {
+		scope: accountScope(activeProfile.instance, activeProfile.username),
+		query,
+		postIds
+	};
 	runReadSync();
 }
 
@@ -247,32 +292,56 @@ function runReadSync(): void {
 	if (!request || !browser) {
 		return;
 	}
-	const { loggedIn } = get(profile);
-	if (!loggedIn) {
+	const activeProfile = get(profile);
+	if (!activeProfile.loggedIn) {
 		return;
 	}
-	if (Date.now() - lastReadSyncAt < READ_SYNC_MIN_INTERVAL_MS) {
+	const scope = accountScope(activeProfile.instance, activeProfile.username);
+	if (request.scope !== scope) {
 		return;
 	}
-	lastReadSyncAt = Date.now();
+	const now = Date.now(),
+		lastReadSyncAt = lastReadSyncAtByAccount.get(scope) ?? 0;
+	if (now - lastReadSyncAt < READ_SYNC_MIN_INTERVAL_MS) {
+		return;
+	}
+	lastReadSyncAtByAccount.set(scope, now);
+	const activeClient = activeProfile.client,
+		isCurrent = () => {
+			const current = get(profile);
+			return (
+				current.loggedIn &&
+				current.client === activeClient &&
+				accountScope(current.instance, current.username) === scope
+			);
+		};
 
 	void (async () => {
 		const remaining = new Set(request.postIds);
 		try {
 			for (let page = 1; page <= READ_SYNC_MAX_PAGES && remaining.size > 0; page++) {
+				if (!isCurrent()) {
+					return;
+				}
 				// includeRead so read flags are returned even when the feed
 				// itself hides read posts
 				const data = await loadFeedData({ ...request.query, page, includeRead: true });
+				if (!isCurrent()) {
+					return;
+				}
 				if (data.postViews.length === 0) {
 					break;
 				}
-				const updates = new Map<number, boolean>();
+				const updates = new Map<string, boolean>();
 				for (const pv of data.postViews) {
 					if (remaining.delete(pv.post.id)) {
-						updates.set(pv.post.id, pv.read);
+						updates.set(readStateKey(scope, pv.post.id), pv.read);
 					}
 				}
-				postReadState.update((m) => mergeReadState(m, updates, new Set(readQueue.keys())));
+				const pending = new Set(
+					[...(readQueue.get(scope)?.changes.keys() ?? [])].map((postId) => readStateKey(scope, postId))
+				);
+				postReadState.update((m) => mergeReadState(m, updates, pending));
 				if (data.postViews.length < 50) {
 					break;
 				}
