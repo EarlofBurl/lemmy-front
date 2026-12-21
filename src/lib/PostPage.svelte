@@ -213,12 +213,8 @@
 		type VirtualFeedAPI
 	} from './virtual-feed';
 	import { findHotkeyAction } from './hotkeys';
-	import {
-		getReplyCommentIds,
-		isCommentPathCollapsed,
-		type CommentAPI,
-		type CommentBranch
-	} from './comments/comment-utils';
+	import { getReplyCommentIds, type CommentAPI, type CommentBranch } from './comments/comment-utils';
+	import { buildCommentChildIndex, buildCommentTree } from './comments/comment-tree';
 	import { getCommunityContext } from './community-context/community-context';
 	import { makePostAssertions, type PostLayoutAPI } from './feeds/posts/post-utils';
 	import { getAppContext } from './app-context';
@@ -343,12 +339,12 @@
 			.map((cb) => cb.cv.comment.id);
 	}
 
-	function getRootPath(rootId: number | null) {
+	function getRootPath(rootId: number | null, views: CommentView[]) {
 		if (rootCommentId === null) {
 			return '0';
 		}
 
-		const rootCV = commentViews.find((cv) => cv.comment.id === rootId);
+		const rootCV = views.find((cv) => cv.comment.id === rootId);
 
 		if (rootCV) {
 			const rootPath = rootCV.comment.path.split('.');
@@ -385,34 +381,13 @@
 		collapsedComments = [];
 	}
 
-	$: rootPath = getRootPath(rootCommentId);
-	$: commentTree = buildCommentTree(rootPath, commentViews, 0, new Set(collapsedComments));
+	$: rootPath = getRootPath(rootCommentId, commentViews);
+	// Index comments by parent path once per commentViews update; rebuilding the
+	// tree (new pages, collapse toggles) then only walks the index instead of
+	// filtering the full comment list again at every node.
+	$: commentChildIndex = buildCommentChildIndex(commentViews);
+	$: commentTree = buildCommentTree(rootPath, commentChildIndex, new Set(collapsedComments));
 	$: selectedCommentIndex = normalizeSelectionIndex(selectedCommentIndex, commentTree.length);
-
-	function buildCommentTree(
-		path: string,
-		commentViews: CommentView[] = [],
-		depth: number,
-		collapsed: ReadonlySet<number>,
-		parentComment?: CommentView
-	): CommentBranch[] {
-		return (
-			commentViews
-				// filter out anything that's not at this level in the tree...
-				// (anything that's a child of `path` has a path itself like `<path>.<comment.id>`)
-				.filter((cv) => {
-					return cv.comment.path === path + '.' + cv.comment.id && !isCommentPathCollapsed(path, collapsed);
-				})
-				// ...so we can show all of the child comments as the siblings of this parent comment so they show next to each other
-				.map((cv) => {
-					return [
-						{ cv, depth, path, parentComment },
-						...buildCommentTree(path + '.' + cv.comment.id, commentViews, depth + 1, collapsed, cv)
-					];
-				})
-				.flat()
-		);
-	}
 
 	function hasOncomingTopLevelComment(startIndex: number, length = 0, inc: number) {
 		for (let i = startIndex + inc; i >= 0 && i < length; i += inc) {
@@ -439,6 +414,11 @@
 			postIdOfLoadedComments = postView.post.id;
 			selectedCommentIndex = null;
 			commentSearchResultIndex = -1;
+			// in-flight requests were started for the previous post; they are stale now and
+			// must not append to the new post's store, loading flags or paging counters
+			lifecycle.invalidate();
+			loadingComments = false;
+			commentExpandLoadingIds = new Set();
 			reloadComments();
 		}
 	}
@@ -449,6 +429,12 @@
 		if (initialCommentViews.length) {
 			return;
 		}
+		// sorting or refreshing resets the comments; requests still in flight from before
+		// the reset are stale and must not append to the fresh store or touch the paging
+		// counters, so invalidate them and let the new load own the loading flag
+		lifecycle.invalidate();
+		loadingComments = false;
+		commentExpandLoadingIds = new Set();
 		selectedCommentIndex = null;
 		commentSearchResultIndex = -1;
 		// start over if sorting changes
@@ -522,16 +508,29 @@
 		if (!jwt) {
 			return;
 		}
-		const res = await client.createComment({
-			content: escapeNonSequentialListMarkers(body.content as string),
-			post_id: postView.post.id,
-			language_id: body.languageId ? Number(body.languageId) : undefined
-		});
-		// prevent loading from adding a duplicate of this comment
-		loadedCommentIds.add(res.comment_view.comment.id);
-		// put the new comment the user posted at the top so they can see it
-		commentCVStore.prepend([commentViewToContentView(res.comment_view)]);
-		newCommentText = '';
+		const requestPostId = postView.post.id;
+		const request = lifecycle.startRequest('comment-create');
+		try {
+			const res = await client.createComment({
+				content: escapeNonSequentialListMarkers(body.content as string),
+				post_id: requestPostId,
+				language_id: body.languageId ? Number(body.languageId) : undefined
+			});
+			if (!lifecycle.isCurrent(request)) {
+				// The comment already exists on the server; only its local append is skipped.
+				lifecycle.record('comment-create-stale', { postId: requestPostId });
+			} else {
+				// prevent loading from adding a duplicate of this comment
+				loadedCommentIds.add(res.comment_view.comment.id);
+				// put the new comment the user posted at the top so they can see it
+				commentCVStore.prepend([commentViewToContentView(res.comment_view)]);
+			}
+			// A successful submit clears the editor even after a refresh/post change;
+			// keeping the text would invite a duplicate server-side submission.
+			newCommentText = '';
+		} finally {
+			lifecycle.finishRequest(request);
+		}
 	};
 
 	function onNewComment(e: CustomEvent<CommentView>) {
@@ -542,18 +541,36 @@
 	// appends duplicates of comments that came with the page load
 	const loadedCommentIds = new Set<number>(initialCommentViews.map((cv) => cv.comment.id));
 
-	async function loadComments(
-		queryFn: () => Promise<CommentView[]>
-	): Promise<{ comments: number; busy: boolean; error: boolean }> {
+	interface CommentLoadResult {
+		comments: number;
+		busy: boolean;
+		error: boolean;
+		// true when the response arrived after the component was destroyed, the post
+		// changed or the comments were reset; nothing was applied to the state
+		stale: boolean;
+	}
+
+	async function loadComments(queryFn: () => Promise<CommentView[]>): Promise<CommentLoadResult> {
 		if (loadingComments) {
-			return { comments: 0, busy: true, error: false };
+			return { comments: 0, busy: true, error: false, stale: false };
 		}
 
+		const requestPostId = postView.post.id;
 		loadingComments = true;
 		const request = lifecycle.startRequest('comments');
+		// captured before finishRequest drops the token, so the finally block still
+		// knows whether this request may clear the loading flag
+		let current = false;
 
 		try {
 			const newCvs = await queryFn();
+			current = lifecycle.isCurrent(request);
+			if (!current) {
+				// destroyed, post changed or comments reset while loading: discard the
+				// response instead of appending it to state that has moved on
+				lifecycle.record('comments-response-stale', { postId: requestPostId });
+				return { comments: 0, busy: false, error: false, stale: true };
+			}
 			lifecycle.finishRequest(request, { received: newCvs.length });
 
 			const newComments = newCvs.filter((cv) => !loadedCommentIds.has(cv.comment.id));
@@ -567,18 +584,27 @@
 			return {
 				comments: newComments.length,
 				busy: false,
-				error: false
+				error: false,
+				stale: false
 			};
 		} catch (e) {
 			// todo show an error message
+			if (!current) {
+				current = lifecycle.isCurrent(request);
+			}
 			return {
 				comments: 0,
 				busy: false,
-				error: true
+				error: true,
+				stale: !current
 			};
 		} finally {
 			lifecycle.finishRequest(request);
-			loadingComments = false;
+			if (current) {
+				// only the current request may clear the flag; a stale one would
+				// wrongly mark a newer in-flight load as done
+				loadingComments = false;
+			}
 		}
 	}
 
@@ -595,7 +621,9 @@
 			return;
 		}
 
-		const { comments, busy, error } = await loadComments(async () => {
+		const requestPostId = postView.post.id;
+		const requestPage = commentsPageNum;
+		const { comments, busy, error, stale } = await loadComments(async () => {
 			const { comments } = await client.getComments({
 				post_id: postView.post.id,
 				limit: 100,
@@ -606,6 +634,13 @@
 			});
 			return comments;
 		});
+		if (stale) {
+			// the post changed or the comments were reset while this page was loading;
+			// a newer request owns the store, loading flags and paging counters now,
+			// so don't let this late response touch them (not even the page decrement)
+			lifecycle.record('comments-load-stale', { postId: requestPostId, page: requestPage });
+			return;
+		}
 		commentLoadFailed = error;
 
 		if (!busy && comments === 0) {
@@ -629,7 +664,7 @@
 	async function expandComment(e: CustomEvent<number>) {
 		commentExpandLoadingIds.add(e.detail);
 		commentExpandLoadingIds = commentExpandLoadingIds;
-		await loadComments(async () => {
+		const { stale } = await loadComments(async () => {
 			const { comments } = await client.getComments({
 				post_id: postView.post.id,
 				limit: 100,
@@ -641,8 +676,12 @@
 			return comments;
 		});
 
-		commentExpandLoadingIds.delete(e.detail);
-		commentExpandLoadingIds = commentExpandLoadingIds;
+		if (!stale) {
+			// a stale response belongs to a previous post or reset; the reload already
+			// cleared the loading ids, so the late request must not touch them
+			commentExpandLoadingIds.delete(e.detail);
+			commentExpandLoadingIds = commentExpandLoadingIds;
+		}
 	}
 
 	$: links = [
@@ -684,17 +723,25 @@
 		commentsMounted = true;
 		lifecycle.record('post-mount', { postId: postView.post.id, loggedIn: !!jwt });
 		if (jwt) {
+			const requestPostId = postView.post.id;
 			const request = lifecycle.startRequest('post-get');
 			try {
 				// getting the post has a side effect of marking its comments as read;
 				// the post itself is only marked read if the user wants it to be
-				const res = await client.getPost({ id: postView.post.id }).then((res) => {
-					if (get(markReadOnOpen)) {
-						res.post_view.read = true;
-						res.post_view.unread_comments = 0;
-					}
-					return res;
-				});
+				const res = await client.getPost({ id: requestPostId });
+				if (!lifecycle.isCurrent(request)) {
+					// The post was closed or replaced while the request was in flight, so the
+					// response must not touch component state, the content store or read state.
+					// Limit: calling getPost has already marked the post's comments as read on
+					// the server; that server-side side effect cannot be undone here, only the
+					// local application of the response is skipped.
+					lifecycle.record('post-get-stale', { postId: requestPostId });
+					return;
+				}
+				if (get(markReadOnOpen)) {
+					res.post_view.read = true;
+					res.post_view.unread_comments = 0;
+				}
 				lifecycle.finishRequest(request, { crossPosts: res.cross_posts.length });
 				lifecycle.record('post-get', { postId: postView.post.id, crossPosts: res.cross_posts.length });
 				crossPosts = res.cross_posts;

@@ -1,9 +1,18 @@
 import { recordDiagnostic, type DiagnosticDetails } from './freeze-diagnostics';
 
+interface RequestMeta {
+	kind: string;
+	// the post the request was started for; a response for a different post is stale
+	postId: number;
+	// the reload epoch the request belongs to; invalidate() bumps it
+	epoch: number;
+}
+
 /** Tracks post requests and their explicitly assigned session across navigation teardown. */
 export class PostLifecycleMonitor {
-	private tokens = new Set<symbol>();
+	private tokens = new Map<symbol, RequestMeta>();
 	private destroyedValue = false;
+	private epochValue = 0;
 
 	constructor(
 		private getPostId: () => number,
@@ -19,18 +28,51 @@ export class PostLifecycleMonitor {
 		return this.tokens.size;
 	}
 
+	/** Monotonic counter bumped by invalidate(); every request stores the epoch it started in. */
+	get epoch(): number {
+		return this.epochValue;
+	}
+
 	startRequest(kind: string): symbol {
 		const token = Symbol(kind);
-		this.tokens.add(token);
+		this.tokens.set(token, { kind, postId: this.getPostId(), epoch: this.epochValue });
 		this.log('post-request-start', { kind });
 		return token;
 	}
 
 	finishRequest(token: symbol, details: DiagnosticDetails = {}): void {
-		if (!this.tokens.delete(token)) {
+		const meta = this.tokens.get(token);
+		if (!meta) {
 			return;
 		}
-		this.log('post-request-end', { kind: token.description ?? 'unknown', ...details });
+		this.tokens.delete(token);
+		this.log('post-request-end', { kind: meta.kind, ...details });
+	}
+
+	/**
+	 * Whether the request may still apply its response: the component is alive, still
+	 * shows the post the request was started for, and no reload has invalidated the
+	 * request since. Late responses must not touch component state, content stores,
+	 * read state, loading flags or paging counters.
+	 */
+	isCurrent(token: symbol): boolean {
+		if (this.destroyedValue) {
+			return false;
+		}
+		const meta = this.tokens.get(token);
+		if (!meta) {
+			return false;
+		}
+		return meta.postId === this.getPostId() && meta.epoch === this.epochValue;
+	}
+
+	/**
+	 * Marks every in-flight request as stale, e.g. when the displayed post changes or
+	 * the comments reset. Requests started afterwards are current again.
+	 */
+	invalidate(): void {
+		this.epochValue += 1;
+		this.log('post-invalidate', { epoch: this.epochValue });
 	}
 
 	destroy(): void {

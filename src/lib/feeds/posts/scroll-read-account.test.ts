@@ -190,3 +190,119 @@ describe('account-scoped read state', () => {
 		expect(client.markPostAsRead).toHaveBeenCalledWith({ post_ids: [42], read: false });
 	});
 });
+
+describe('read-state overlay update costs', () => {
+	it('notifies subscribers on every mark while keeping the same map instance (no copy)', async () => {
+		const client = mockClient();
+		setProfile('lemmy.world', 'alice', client);
+
+		const mapBefore = get(postReadState);
+		const seen: Map<string, boolean>[] = [];
+		const unsubscribe = postReadState.subscribe((m) => seen.push(m));
+		expect(seen.length).toBe(1); // subscribe reports the current value once
+
+		setPostRead(1, true);
+		setPostRead(2, true);
+		setPostRead(3, false);
+
+		// exactly one notification per mark, all carrying the same map instance:
+		// marks mutate the overlay in place instead of copying it
+		expect(seen.length).toBe(4);
+		expect(seen.every((m) => m === mapBefore)).toBe(true);
+		expect(get(postReadState)).toBe(mapBefore);
+		expect([...mapBefore.keys()].sort()).toEqual(['lemmy.world:alice:1', 'lemmy.world:alice:2', 'lemmy.world:alice:3']);
+		expect(mapBefore.get('lemmy.world:alice:3')).toBe(false);
+
+		unsubscribe();
+		setPostRead(4, true);
+		expect(seen.length).toBe(4); // no notifications after unsubscribe
+		await vi.advanceTimersByTimeAsync(2000);
+	});
+
+	it('handles many marks without copying the map and flushes them in batches', async () => {
+		const markPostAsRead = vi.fn().mockResolvedValue({});
+		const client = { markPostAsRead } as unknown as LemmyHttp;
+		setProfile('lemmy.world', 'alice', client);
+
+		const mapBefore = get(postReadState);
+		let notifications = 0;
+		const unsubscribe = postReadState.subscribe(() => notifications++);
+
+		const count = 120;
+		for (let postId = 1; postId <= count; postId++) {
+			setPostRead(postId, true);
+		}
+
+		// the overlay was mutated in place, never rebuilt
+		expect(get(postReadState)).toBe(mapBefore);
+		expect(mapBefore.size).toBe(count);
+		// initial subscribe call + exactly one notification per mark
+		expect(notifications).toBe(count + 1);
+
+		await vi.advanceTimersByTimeAsync(2000);
+		const calls = markPostAsRead.mock.calls.map(([arg]) => arg as { post_ids: number[]; read: boolean });
+		const flushedIds = calls.flatMap((arg) => arg.post_ids).sort((a, b) => a - b);
+		expect(flushedIds).toEqual(Array.from({ length: count }, (_, i) => i + 1));
+		// batched at the flush batch size of 50: 50 + 50 + 20
+		expect(calls.map((arg) => arg.post_ids.length)).toEqual([50, 50, 20]);
+		expect(calls.every((arg) => arg.read === true)).toBe(true);
+		unsubscribe();
+	});
+});
+
+describe('account isolation with in-place overlay updates', () => {
+	it('keeps scopes isolated on the shared map instance across account switches', async () => {
+		const aliceClient = mockClient(),
+			bobClient = mockClient();
+		setProfile('lemmy.world', 'alice', aliceClient);
+		const mapRef = get(postReadState);
+		setPostRead(42, true);
+
+		setProfile('lemmy.world', 'bob', bobClient);
+		setPostRead(42, false);
+		setPostRead(7, true);
+
+		// same shared map instance, but keys remain account-scoped
+		expect(get(postReadState)).toBe(mapRef);
+		expect([...mapRef.keys()].sort()).toEqual(['lemmy.world:alice:42', 'lemmy.world:bob:42', 'lemmy.world:bob:7']);
+
+		setProfile('lemmy.world', 'alice', aliceClient);
+		expect(isPostRead(42, false)).toBe(true);
+		expect(isPostRead(7, true)).toBe(true); // fallback, no entry for alice
+
+		setProfile('lemmy.world', 'bob', bobClient);
+		expect(isPostRead(42, true)).toBe(false); // explicit unread wins over the fallback
+		expect(isPostRead(7, false)).toBe(true);
+
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(aliceClient.markPostAsRead).toHaveBeenCalledTimes(1);
+		expect(aliceClient.markPostAsRead).toHaveBeenCalledWith({ post_ids: [42], read: true });
+		expect(bobClient.markPostAsRead).toHaveBeenCalledWith({ post_ids: [42], read: false });
+		expect(bobClient.markPostAsRead).toHaveBeenCalledWith({ post_ids: [7], read: true });
+	});
+
+	it('subscribers see account-scoped state after account switches with a stable map reference', async () => {
+		const aliceClient = mockClient(),
+			bobClient = mockClient();
+		const seen: Map<string, boolean>[] = [];
+		const unsubscribe = postReadState.subscribe((m) => seen.push(m));
+
+		setProfile('lemmy.world', 'alice', aliceClient);
+		setPostRead(42, true);
+		setProfile('lemmy.world', 'bob', bobClient);
+		expect(isPostRead(42, false)).toBe(false);
+		setPostRead(42, true);
+
+		// every notification carried the same map; the latest holds both scopes
+		expect(seen.length).toBe(3);
+		expect(seen.every((m) => m === seen[0])).toBe(true);
+		const latest = seen[seen.length - 1];
+		expect(latest.get('lemmy.world:alice:42')).toBe(true);
+		expect(latest.get('lemmy.world:bob:42')).toBe(true);
+		unsubscribe();
+
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(aliceClient.markPostAsRead).toHaveBeenCalledWith({ post_ids: [42], read: true });
+		expect(bobClient.markPostAsRead).toHaveBeenCalledWith({ post_ids: [42], read: true });
+	});
+});

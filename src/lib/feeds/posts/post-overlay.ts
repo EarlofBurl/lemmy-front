@@ -11,6 +11,20 @@ export function isMouseBackButton(event: Pick<MouseEvent, 'button'>): boolean {
 
 type MouseBackEvent = Pick<MouseEvent, 'button' | 'preventDefault'>;
 
+/** Close an open overlay before the destination route starts loading. */
+export function closeOverlayBeforeNavigation(
+	overlayPostId: number | null,
+	record: () => void,
+	close: () => void
+): boolean {
+	if (overlayPostId === null) {
+		return false;
+	}
+	record();
+	close();
+	return true;
+}
+
 /**
  * Treat physical Back like the overlay's close controls, at most once even if
  * both mouseup and auxclick fire before Svelte finishes the outro transition.

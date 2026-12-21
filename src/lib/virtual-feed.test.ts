@@ -129,7 +129,7 @@ describe('virtual feed keyed heights', () => {
 				return super.get(key);
 			}
 
-			override values(): IterableIterator<number> {
+			override values(): ReturnType<Map<number, number>['values']> {
 				this.valueReads++;
 				return super.values();
 			}

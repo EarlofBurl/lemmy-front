@@ -166,7 +166,7 @@
 	import { loadFeedData } from '$lib/feed-query.js';
 	import type { PageData } from './$types';
 	import { createContentViewStore } from '$lib/content-views';
-	import type { ContentViewComment, ContentViewPost, ContentView } from '$lib/content-views';
+	import type { ContentView } from '$lib/content-views';
 	import { getCachedFeed, setCachedFeed, cachedFeedStart } from '$lib/feed-cache';
 	import { syncReadStatesForCachedFeed } from '$lib/feeds/posts/scroll-read';
 	import { filterContentViews } from '$lib/feed-filter';
@@ -181,7 +181,13 @@
 	import { nameAtInstance } from '$lib/nav-utils';
 	import Vibe from '$lib/feeds/posts/Vibe.svelte';
 	import { getAppContext } from '$lib/app-context';
-	import type { Community } from 'lemmy-js-client';
+	import { createProfileFeedGeneration } from '$lib/profiles/profile-feed-generation';
+	import {
+		aggregateVibeCommunities,
+		filterProfileComments,
+		filterProfilePosts,
+		sumVibeScores
+	} from '$lib/profiles/profile-vibe';
 	import {
 		endFreezeDiagnosticSession,
 		getActiveFreezeDiagnosticSessionReason,
@@ -230,6 +236,7 @@
 	const userModeratesOpen = localStorageBackedStore('user-page-sidebar-moderates-open', true);
 	const vibeCheckOpen = localStorageBackedStore('user-page-sidebar-vibe-check-open', true);
 
+	const feedGeneration = createProfileFeedGeneration();
 	let loader: ReturnType<typeof initFeed>;
 	$: {
 		refresh(data);
@@ -239,52 +246,38 @@
 	$: softwareProfile = $softwareProfiles[normalizeHost($profile.instance)] ?? getSoftwareProfile($profile.instance);
 	$: canSaveSettings = profileHasCapability(softwareProfile, 'saveUserSettings');
 	$: userAddress = '@' + nameAtInstance(data.personView.person, '', { alwaysShowInstance: true });
-	$: posts = measureProfileDiagnostic('profile-filter-posts', { items: $cvStore.length }, () =>
-		$cvStore.filter((cv) => cv.type === 'post')
-	);
-	$: comments = measureProfileDiagnostic('profile-filter-comments', { items: $cvStore.length }, () =>
-		$cvStore.filter((cv) => cv.type === 'comment')
-	);
 	$: iAmAMod = ($siteMeta.my_user?.moderates?.length ?? 0) > 0;
+	// the vibe check numbers are only shown to mods with the accordion open, so
+	// only compute them then; opening the accordion re-runs these statements
+	// immediately against the current $cvStore
+	$: vibeCheckActive = iAmAMod && $vibeCheckOpen;
+	$: posts = vibeCheckActive
+		? measureProfileDiagnostic('profile-filter-posts', { items: $cvStore.length }, () => filterProfilePosts($cvStore))
+		: [];
+	$: comments = vibeCheckActive
+		? measureProfileDiagnostic('profile-filter-comments', { items: $cvStore.length }, () =>
+				filterProfileComments($cvStore)
+		  )
+		: [];
 
-	$: vibeScorePosts = measureProfileDiagnostic('profile-vibe-posts', { items: posts.length }, () =>
-		posts.reduce((total, cv) => {
-			return total + cv.score;
-		}, 0)
-	);
+	$: vibeScorePosts = vibeCheckActive
+		? measureProfileDiagnostic('profile-vibe-posts', { items: posts.length }, () => sumVibeScores(posts))
+		: 0;
 
-	$: vibeScoreComments = measureProfileDiagnostic('profile-vibe-comments', { items: comments.length }, () =>
-		comments.reduce((total, cv) => {
-			return total + cv.score;
-		}, 0)
-	);
+	$: vibeScoreComments = vibeCheckActive
+		? measureProfileDiagnostic('profile-vibe-comments', { items: comments.length }, () => sumVibeScores(comments))
+		: 0;
 
-	$: vibeCommunitiesByScore = measureProfileDiagnostic(
-		'profile-vibe-communities',
-		{ items: posts.length + comments.length },
-		() =>
-			Array.from(
-				([...posts, ...comments] as (ContentViewPost | ContentViewComment)[])
-					.reduce((done, cv) => {
-						const communityId = cv.view.community.id;
-						const current = done.get(communityId);
-						if (current) {
-							done.set(communityId, {
-								...current,
-								score: current.score + cv.score
-							});
-						} else {
-							done.set(communityId, { score: 1, community: cv.view.community });
-						}
-						return done;
-					}, new Map<number, { community: Community; score: number }>())
-					.values()
-			).sort((a, b) => {
-				return b.score - a.score;
-			})
-	);
+	$: vibeCommunitiesByScore = vibeCheckActive
+		? measureProfileDiagnostic('profile-vibe-communities', { items: posts.length + comments.length }, () =>
+				aggregateVibeCommunities(posts, comments)
+		  )
+		: [];
 
 	function refresh(data: PageData, useCache = true) {
+		// a refresh or data change replaces the loader, so any load still in
+		// flight belongs to a stale generation and must not apply its result
+		feedGeneration.bump();
 		syncProfileDiagnosticSession(data.personView.person.id);
 		// the cache is only used when navigating to the feed, an explicit
 		// refresh (button) always loads fresh data from the server
@@ -361,8 +354,9 @@
 		}
 		loadingContent = true;
 
-		const qs = location.search;
-		const path = location.pathname;
+		// snapshot route + generation before loading so the result is only
+		// applied when nothing refreshed or navigated away in the meantime
+		const cursor = feedGeneration.capture({ pathname: location.pathname, query: location.search });
 		const started = Date.now();
 		recordProfileDiagnostic('profile-load-start', { type: cvType });
 		try {
@@ -370,30 +364,42 @@
 			recordProfileDiagnostic('profile-load-end', {
 				type: cvType,
 				durationMs: Date.now() - started,
-				queryChanged: qs !== location.search,
-				pathChanged: path !== location.pathname,
+				queryChanged: cursor.query !== location.search,
+				pathChanged: cursor.pathname !== location.pathname,
 				received: more.contentViews.length,
 				error: !!more.error,
 				endOfFeed: more.endOfFeed
 			});
-			if (qs === location.search) {
-				loadingContentFailed = more.error;
-				cvStore.append(filterContentType(filterContentViews(more.contentViews, $postFilterKeywords), cvType));
-				endOfFeed = more.endOfFeed;
-				setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
-
-				loadingContent = false;
+			if (!feedGeneration.isCurrent(cursor, { pathname: location.pathname, query: location.search })) {
+				// refreshed, navigated or destroyed while loading: discard the result
+				// instead of letting it overwrite the current feed's state
+				recordProfileDiagnostic('profile-load-stale', { type: cvType, generation: cursor.generation });
+				return;
 			}
+			loadingContentFailed = more.error;
+			cvStore.append(filterContentType(filterContentViews(more.contentViews, $postFilterKeywords), cvType));
+			endOfFeed = more.endOfFeed;
+			setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
+
+			loadingContent = false;
 		} catch (error) {
 			recordProfileDiagnostic('profile-load-error', {
 				type: cvType,
 				durationMs: Date.now() - started
 			});
-			throw error;
+			if (feedGeneration.isCurrent(cursor, { pathname: location.pathname, query: location.search })) {
+				loadingContent = false;
+				loadingContentFailed = true;
+			}
+			// the feed loader usually converts query failures into `error` results,
+			// so a rejection here is unexpected and must not pass silently
+			console.error('profile feed loader rejected', error);
 		}
 	}
 
 	onDestroy(() => {
+		// invalidate in-flight loads so they can't apply results after destroy
+		feedGeneration.bump();
 		recordProfileDiagnostic('profile-destroy', { items: get(cvStore).length, endOfFeed });
 		setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
 		if (profileDiagnosticSession) {

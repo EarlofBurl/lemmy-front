@@ -119,7 +119,7 @@
 {/if}
 
 <script lang="ts">
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
 	import { derived } from 'svelte/store';
@@ -128,7 +128,8 @@
 	import PostFeed from '$lib/feeds/posts/PostFeed.svelte';
 	import InstanceSidebar from '$lib/instance/InstanceSidebar.svelte';
 	import OverlayPost from '$lib/OverlayPost.svelte';
-	import { postOverlayOpen } from '$lib/feeds/posts/post-overlay';
+	import { closeOverlayBeforeNavigation, postOverlayOpen } from '$lib/feeds/posts/post-overlay';
+	import { diagnosticRouteKind, recordDiagnostic } from '$lib/freeze-diagnostics';
 	import type { CommunityModeratorView, CommunityView, PersonView } from 'lemmy-js-client';
 	import CommunitySidebar from '$lib/CommunitySidebar.svelte';
 	import CommunityHeader from './CommunityHeader.svelte';
@@ -323,8 +324,23 @@
 		feedColumnEl.focus();
 	}
 
+	beforeNavigate((navigation) => {
+		// The destination route starts loading after this callback. Close first so
+		// its overlay, scroll lock and post requests cannot overlap profile/settings/help loads.
+		closeOverlayBeforeNavigation(
+			feedAdjacentPostViewId,
+			() =>
+				recordDiagnostic('overlay-navigation-close', {
+					type: navigation.type,
+					to: diagnosticRouteKind(navigation.to?.url ?? undefined)
+				}),
+			closeOverlay
+		);
+	});
+
 	afterNavigate(() => {
 		clearSelection();
+		// Fallback for any navigation path that did not run the before hook.
 		if (feedAdjacentPostViewId !== null) {
 			closeOverlay();
 		}

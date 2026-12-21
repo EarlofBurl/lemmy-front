@@ -10,14 +10,12 @@
 </div>
 
 <script lang="ts">
-	import MarkdownIt, { type Options } from 'markdown-it';
+	import MarkdownIt, { type Options, type Token, type Renderer } from 'markdown-it';
 	import mdi_sub from 'markdown-it-sub';
 	import mdi_sup from 'markdown-it-sup';
 	import mdi_footnote from 'markdown-it-footnote';
 	import mdi_container from 'markdown-it-container';
 	import mdi_ruby from 'markdown-it-ruby';
-	import type Token from 'markdown-it/lib/token';
-	import type Renderer from 'markdown-it/lib/renderer';
 	import './markdown.scss';
 	import { instance } from './profiles/profiles';
 	import { safeUrl } from './utils';

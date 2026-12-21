@@ -199,6 +199,8 @@ describe('freeze diagnostics', () => {
 		expect(diagnosticRouteKind(new URL('https://fedi.front/lemmy.world/post/42'))).toBe('post');
 		expect(diagnosticRouteKind(new URL('https://fedi.front/lemmy.world/inbox'))).toBe('inbox');
 		expect(diagnosticRouteKind(new URL('https://fedi.front/lemmy.world/settings'))).toBe('settings');
+		expect(diagnosticRouteKind(new URL('https://fedi.front/lemmy.world/help'))).toBe('help');
+		expect(diagnosticRouteKind(new URL('https://fedi.front/lemmy.world/about'))).toBe('about');
 		expect(diagnosticRouteKind(new URL('https://fedi.front/instance'))).toBe('instance');
 		expect(diagnosticRouteKind(new URL('https://fedi.front/lemmy.world'))).toBe('feed');
 		expect(diagnosticRouteKind(undefined)).toBe('unknown');
@@ -256,5 +258,107 @@ describe('freeze diagnostics', () => {
 		const measured = dumped.events.find((event) => event.type === 'profile-vibe');
 		expect(measured?.session).toBe(session);
 		expect(measured?.details).toMatchObject({ items: 3, durationMs: expect.any(Number) });
+	});
+
+	it('only records event-loop drift while the tab is visible', async () => {
+		let nowValue = 1000;
+		const documentStub = { visibilityState: 'hidden' };
+		const diagnostics = await loadDiagnostics();
+		vi.useFakeTimers();
+		// Fake timers do not fake performance by default; drive the drift clock manually.
+		vi.stubGlobal('performance', { now: () => nowValue });
+		vi.stubGlobal('document', documentStub);
+		diagnostics.enableFreezeDiagnostics();
+		diagnostics.startFreezeDiagnosticSession('visibility');
+
+		// Hidden tabs get throttled timers; that drift is not a freeze signal.
+		nowValue += 1000;
+		await vi.advanceTimersByTimeAsync(250);
+		nowValue += 1000;
+		await vi.advanceTimersByTimeAsync(250);
+
+		const hiddenDump = JSON.parse(diagnostics.dumpFreezeDiagnostics()) as { events: Array<{ type: string }> };
+		expect(hiddenDump.events.map((event) => event.type)).toEqual(['session-start']);
+
+		documentStub.visibilityState = 'visible';
+		nowValue += 1000;
+		await vi.advanceTimersByTimeAsync(250);
+		diagnostics.endFreezeDiagnosticSession('done');
+
+		const dumped = JSON.parse(diagnostics.dumpFreezeDiagnostics()) as {
+			events: Array<{ type: string; details?: Record<string, unknown> }>;
+		};
+		expect(dumped.events.map((event) => event.type)).toEqual(['session-start', 'event-loop-lag', 'session-end']);
+		expect(dumped.events[1].details).toMatchObject({ visibility: 'visible', driftMs: 750, count: 1 });
+	});
+
+	it('deduplicates consecutive lag events so longtasks and errors are not displaced', async () => {
+		let nowValue = 0;
+		const documentStub = { visibilityState: 'visible' };
+		const diagnostics = await loadDiagnostics();
+		vi.useFakeTimers();
+		vi.stubGlobal('performance', { now: () => nowValue });
+		vi.stubGlobal('document', documentStub);
+		diagnostics.enableFreezeDiagnostics();
+		diagnostics.startFreezeDiagnosticSession('dedup');
+
+		// Ten consecutive lag spikes collapse into a single event.
+		for (let index = 0; index < 10; index++) {
+			nowValue += 1000;
+			await vi.advanceTimersByTimeAsync(250);
+		}
+		// An intervening longtask is kept and starts a new lag episode.
+		diagnostics.recordDiagnostic('longtask', { duration: 120 });
+		nowValue += 1000;
+		await vi.advanceTimersByTimeAsync(250);
+		nowValue += 1000;
+		await vi.advanceTimersByTimeAsync(250);
+		diagnostics.endFreezeDiagnosticSession('done');
+
+		const dumped = JSON.parse(diagnostics.dumpFreezeDiagnostics()) as {
+			events: Array<{ t: number; type: string; details?: Record<string, unknown> }>;
+		};
+		expect(dumped.events.map((event) => event.type)).toEqual([
+			'session-start',
+			'event-loop-lag',
+			'longtask',
+			'event-loop-lag',
+			'session-end'
+		]);
+		expect(dumped.events[1].t).toBeLessThan(dumped.events[2].t);
+		expect(dumped.events[1].details).toMatchObject({ count: 10, driftMs: 750, maxDriftMs: 750 });
+		expect(dumped.events[3].details).toMatchObject({ count: 2, driftMs: 750, maxDriftMs: 750 });
+	});
+
+	it('a long freeze cannot flush longtasks or errors out of the capped buffer', async () => {
+		let nowValue = 0;
+		const documentStub = { visibilityState: 'visible' };
+		const diagnostics = await loadDiagnostics();
+		vi.useFakeTimers();
+		vi.stubGlobal('performance', { now: () => nowValue });
+		vi.stubGlobal('document', documentStub);
+		diagnostics.enableFreezeDiagnostics();
+		diagnostics.startFreezeDiagnosticSession('long-freeze');
+
+		// More spikes than the 300-event buffer capacity, yet they merge into one event.
+		for (let index = 0; index < 350; index++) {
+			nowValue += 1000;
+			await vi.advanceTimersByTimeAsync(250);
+		}
+		diagnostics.recordDiagnostic('longtask', { duration: 120 });
+		diagnostics.recordDiagnostic('window-error', { message: 'boom' });
+		diagnostics.endFreezeDiagnosticSession('done');
+
+		const dumped = JSON.parse(diagnostics.dumpFreezeDiagnostics()) as {
+			events: Array<{ type: string; details?: Record<string, unknown> }>;
+		};
+		expect(dumped.events.map((event) => event.type)).toEqual([
+			'session-start',
+			'event-loop-lag',
+			'longtask',
+			'window-error',
+			'session-end'
+		]);
+		expect(dumped.events[1].details).toMatchObject({ count: 350, maxDriftMs: 750 });
 	});
 });

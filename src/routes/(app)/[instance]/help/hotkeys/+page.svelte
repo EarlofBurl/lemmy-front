@@ -17,7 +17,7 @@
 </p>
 
 <p>
-	You can change these keys in <a href="/{$profile.instance}/settings">Fedi-Front settings</a>, including keys produced
+	You can change these keys in <a href="/{$profile.instance}/settings/shortcuts">Shortcut settings</a>, including keys produced
 	by alternate layouts such as Neo2. Markdown editor shortcuts, Ctrl/Cmd+Enter to submit, and lightbox controls are
 	separate and cannot be changed here.
 </p>

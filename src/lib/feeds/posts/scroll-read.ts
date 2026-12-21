@@ -21,8 +21,16 @@ interface MarkReadOnScrollParams {
 	enabled: boolean;
 }
 
-// one observer per scroll container (root), shared by all posts in that feed
-const observers = new Map<Element | null, IntersectionObserver>();
+// one observer per scroll container (root), shared by all posts in that feed.
+// refcounted per root: every mounted markReadOnScroll action holds one
+// reference for its whole lifetime, and when the last element of a root is
+// destroyed the observer is disconnected and deleted, so detached roots (e.g.
+// virtual feeds that were left) are not retained.
+interface RootObserverEntry {
+	observer: IntersectionObserver;
+	refs: number;
+}
+const observers = new Map<Element | null, RootObserverEntry>();
 
 // batched mark-read requests: scrolling marks many posts in quick
 // succession, one API call per post quickly hits an instance's rate
@@ -40,6 +48,16 @@ const FLUSH_BATCH_SIZE = 50;
 // lightweight read-state overlay (account + postId -> read), so toggling a
 // post's read state doesn't rebuild the whole feed store. Components read this
 // instead of postView.read.
+//
+// Retention policy: entries are deliberately kept for the whole session, not
+// pruned. The overlay is the only record of local read toggles for posts whose
+// postView.read is stale (a feed restored from the timeline cache keeps the
+// flags from fetch time), and an explicit "unread" entry must keep overriding
+// a server-side read=true. Pruning entries — e.g. after a successful flush or
+// when a feed is left — would make restored feeds fall back to stale flags
+// until the next background sync and could drop toggles that are still
+// queued. Entries are small (scope:postId -> boolean) and only exist for posts
+// the user actually toggled or scrolled past, so retaining them is safe.
 export const postReadState = writable<Map<string, boolean>>(new Map());
 
 function readStateKey(scope: string, postId: number): string {
@@ -56,10 +74,10 @@ export function isPostRead(
 	return state.get(readStateKey(scope, postId)) ?? fallback;
 }
 
-function getObserver(root: Element | null): IntersectionObserver {
-	let observer = observers.get(root);
-	if (!observer) {
-		observer = new IntersectionObserver(
+function acquireObserver(root: Element | null): IntersectionObserver {
+	let record = observers.get(root);
+	if (!record) {
+		const observer = new IntersectionObserver(
 			(entries) => {
 				const rootRect = root ? (root as HTMLElement).getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
 				for (const entry of entries) {
@@ -81,16 +99,33 @@ function getObserver(root: Element | null): IntersectionObserver {
 					const rect = entry.boundingClientRect;
 					if (rect.bottom <= rootRect.top || rect.top >= rootRect.bottom) {
 						const postId = Number(el.dataset.postId);
-						observer!.unobserve(el);
+						observer.unobserve(el);
 						void setPostRead(postId, true);
 					}
 				}
 			},
 			{ root, threshold: 0 }
 		);
-		observers.set(root, observer);
+		record = { observer, refs: 0 };
+		observers.set(root, record);
 	}
-	return observer;
+	record.refs++;
+	return record.observer;
+}
+
+function releaseObserver(root: Element | null, observer: IntersectionObserver, el: HTMLElement): void {
+	const record = observers.get(root);
+	// the identity check makes a stale or repeated release a no-op: it must
+	// not tear down an observer that was re-created for the same root after
+	// this action's reference was already released
+	if (!record || record.observer !== observer) {
+		return;
+	}
+	record.observer.unobserve(el);
+	if (--record.refs <= 0) {
+		record.observer.disconnect();
+		observers.delete(root);
+	}
 }
 
 // mark a post as read/unread, both from scroll-read and from the UI
@@ -103,11 +138,14 @@ export function setPostRead(postId: number, read: boolean) {
 	}
 	const scope = accountScope(activeProfile.instance, activeProfile.username);
 	// update only the lightweight read-state overlay, rebuilding the whole
-	// feed store here would re-render every visible post on each mark
+	// feed store here would re-render every visible post on each mark. the map
+	// is mutated in place instead of copied on every mark: svelte stores treat
+	// object values as always changed (safe_not_equal), so subscribers (e.g.
+	// $postReadState in PostLayout) are still notified on every mark and
+	// re-read the updated state from the same map reference.
 	postReadState.update((m) => {
-		const next = new Map(m);
-		next.set(readStateKey(scope, postId), read);
-		return next;
+		m.set(readStateKey(scope, postId), read);
+		return m;
 	});
 
 	// last write wins per account/post, so toggling a post back and forth is sent once
@@ -175,9 +213,16 @@ export function markReadOnScroll(el: HTMLElement, params: MarkReadOnScrollParams
 	}
 
 	const root = getVirtualFeedScrollableElement(el);
-	const observer = getObserver(root);
+	// one reference per mounted action, held until destroy — also while the
+	// element is not observed (already read or disabled), so the observer for
+	// a root lives exactly as long as that root has any mounted elements
+	const observer = acquireObserver(root);
+	let released = false;
 
 	const observe = (p: MarkReadOnScrollParams) => {
+		if (released) {
+			return;
+		}
 		const postId = p.postView.post.id;
 		el.dataset.postId = String(postId);
 		if (!p.enabled || isPostRead(postId, p.postView.read)) {
@@ -191,11 +236,18 @@ export function markReadOnScroll(el: HTMLElement, params: MarkReadOnScrollParams
 
 	return {
 		update(newParams: MarkReadOnScrollParams) {
+			if (released) {
+				return;
+			}
 			params = newParams;
 			observe(params);
 		},
 		destroy() {
-			observer.unobserve(el);
+			if (released) {
+				return;
+			}
+			released = true;
+			releaseObserver(root, observer, el);
 		}
 	};
 }

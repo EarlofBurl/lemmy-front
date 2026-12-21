@@ -36,6 +36,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { config } from '$lib/config';
 	import { endFreezeDiagnosticSession, startFreezeDiagnosticSession } from '$lib/freeze-diagnostics';
+	import { postOverlayOpen } from '$lib/feeds/posts/post-overlay';
 
 	const dispatch = createEventDispatcher<{
 		accounts: void;
@@ -74,6 +75,11 @@
 		}
 		const targetPath = `/${$profile.instance}/u/${$profile.username}`.replace(/\/+$/, '');
 		if (window.location.pathname.replace(/\/+$/, '') === targetPath) {
+			return;
+		}
+		// Keep the overlay session intact so beforeNavigate records the close in
+		// the same session; the destination profile starts its own session later.
+		if ($postOverlayOpen) {
 			return;
 		}
 		const session = startFreezeDiagnosticSession('profile-menu');

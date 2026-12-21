@@ -61,12 +61,16 @@
 		type DiagnosticDetails
 	} from './freeze-diagnostics';
 	import { createOverlayMouseBackHandler, isMouseBackButton } from './feeds/posts/post-overlay';
+	import { acquireBodyScrollLock } from './scroll-lock';
+	import { acquirePreloadDataLock } from './preload-lock';
 	const dispatch = createEventDispatcher<{ close: void }>();
 
 	export let postView: PostView;
 	export let initialScrollToComments = false;
 	export let commentsScrollRequest = 0;
 	let closeRequested = false;
+	let releaseScrollLock: (() => void) | undefined;
+	let releasePreloadDataLock: (() => void) | undefined;
 
 	// Start during initialization, before child onMount callbacks load the post.
 	const overlayDiagnosticSession = startFreezeDiagnosticSession('overlay-open', { postId: postView.post.id });
@@ -119,11 +123,20 @@
 	}
 
 	onMount(() => {
-		recordOverlayDiagnostic('body-scroll-lock', {
-			before: document.body.style.overflow || '',
-			after: 'hidden'
+		// SvelteKit tap preload starts on mousedown, before click/beforeNavigate.
+		// Keep route data loading off for the overlay's entire mounted lifetime.
+		const preloadBefore = document.body.getAttribute('data-sveltekit-preload-data');
+		releasePreloadDataLock = acquirePreloadDataLock();
+		recordOverlayDiagnostic('preload-data-lock', {
+			before: preloadBefore,
+			after: document.body.getAttribute('data-sveltekit-preload-data')
 		});
-		document.body.style.overflow = 'hidden';
+		const overflowBefore = document.body.style.overflow || '';
+		releaseScrollLock = acquireBodyScrollLock();
+		recordOverlayDiagnostic('body-scroll-lock', {
+			before: overflowBefore,
+			after: document.body.style.overflow || ''
+		});
 		// Capture before application handlers and prevent the browser's default
 		// history navigation. close() removes these listeners immediately; the
 		// handler also guards against auxclick during the outro transition.
@@ -137,12 +150,27 @@
 		if (typeof window !== 'undefined') {
 			window.removeEventListener('popstate', onPopState);
 		}
-		if (typeof document !== 'undefined') {
-			recordOverlayDiagnostic('body-scroll-restore', {
-				before: document.body.style.overflow || '',
-				after: 'auto'
+		if (releasePreloadDataLock) {
+			// Only assigned in onMount, so document is guaranteed to exist here.
+			const preloadBefore = document.body.getAttribute('data-sveltekit-preload-data');
+			releasePreloadDataLock();
+			releasePreloadDataLock = undefined;
+			recordOverlayDiagnostic('preload-data-restore', {
+				before: preloadBefore,
+				after: document.body.getAttribute('data-sveltekit-preload-data')
 			});
-			document.body.style.overflow = 'auto';
+		}
+		if (releaseScrollLock) {
+			// Only assigned in onMount, so document is guaranteed to exist here.
+			// The shared lock restores the exact previous overflow value once the
+			// last overlapping overlay (for example a lightbox) has released.
+			const overflowBefore = document.body.style.overflow || '';
+			releaseScrollLock();
+			releaseScrollLock = undefined;
+			recordOverlayDiagnostic('body-scroll-restore', {
+				before: overflowBefore,
+				after: document.body.style.overflow || ''
+			});
 		}
 		if (overlayDiagnosticSession) {
 			endFreezeDiagnosticSession('overlay-close', overlayDiagnosticSession);

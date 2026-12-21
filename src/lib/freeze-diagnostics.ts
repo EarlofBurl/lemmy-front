@@ -121,6 +121,11 @@ function now(): number {
 	return typeof performance === 'undefined' ? Date.now() : performance.now();
 }
 
+function numericDetail(details: DiagnosticDetails | undefined, key: string): number | undefined {
+	const value = details?.[key];
+	return typeof value === 'number' ? value : undefined;
+}
+
 export function recordDiagnostic(type: string, details?: DiagnosticDetails, ...sessionArg: [session?: string]): void {
 	// An explicitly passed undefined means no session; omitting the argument
 	// uses the active session. This avoids the usual default-parameter trap.
@@ -129,7 +134,32 @@ export function recordDiagnostic(type: string, details?: DiagnosticDetails, ...s
 		return;
 	}
 	ensureLoaded();
-	events.push({ t: Math.round(now()), session, type, details });
+	const last = events[events.length - 1];
+	if (type === 'event-loop-lag' && last && last.type === 'event-loop-lag' && last.session === session) {
+		// Consecutive lag spikes belong to the same freeze episode: merge them
+		// into the existing event so a long freeze cannot flush longtasks or
+		// errors out of the capped buffer.
+		const previous = last.details ?? {};
+		const previousCount = numericDetail(previous, 'count') ?? 1;
+		const previousMaxDrift = numericDetail(previous, 'maxDriftMs') ?? numericDetail(previous, 'driftMs') ?? 0;
+		const driftMs = numericDetail(details, 'driftMs') ?? 0;
+		// Keep last.t as the episode start; details.driftMs still tracks the latest spike.
+		last.details = {
+			...previous,
+			...details,
+			count: previousCount + 1,
+			maxDriftMs: Math.max(previousMaxDrift, driftMs)
+		};
+		schedulePersist();
+		return;
+	}
+	const event: DiagnosticEvent = { t: Math.round(now()), session, type, details };
+	if (type === 'event-loop-lag') {
+		// Seed the merge bookkeeping so every lag event has the same shape.
+		const driftMs = numericDetail(details, 'driftMs');
+		event.details = { count: 1, ...(driftMs === undefined ? {} : { maxDriftMs: driftMs }), ...details };
+	}
+	events.push(event);
 	if (events.length > MAX_EVENTS) {
 		events = events.slice(-MAX_EVENTS);
 	}
@@ -170,6 +200,9 @@ export function diagnosticRouteKind(url: URL | undefined): string {
 	}
 	if (section === 'inbox') {
 		return 'inbox';
+	}
+	if (section === 'help' || section === 'about') {
+		return section;
 	}
 	return 'feed';
 }
@@ -380,10 +413,13 @@ function startMonitors(): void {
 		const current = now();
 		const drift = current - expected;
 		expected = current + PERSIST_DELAY_MS;
-		if (drift > 500) {
+		// Hidden tabs get throttled timers, so only drift in a visible tab is a
+		// freeze signal; otherwise every tab switch would look like a freeze.
+		const visibility = typeof document === 'undefined' ? 'unknown' : document.visibilityState;
+		if (drift > 500 && visibility === 'visible') {
 			recordDiagnostic('event-loop-lag', {
 				driftMs: Math.round(drift),
-				visibility: typeof document === 'undefined' ? 'unknown' : document.visibilityState
+				visibility
 			});
 		}
 	}, PERSIST_DELAY_MS);

@@ -31,6 +31,7 @@
 			{/if}
 		{/if}
 
+		<h2>Profile</h2>
 		<TextInput name="display_name" value={data.person.display_name ?? ''}>Display Name</TextInput>
 		<MarkdownEditor label="Bio" name="bio" value={data.person.bio ?? ''} required={false} />
 		{#if !isPiefed}
@@ -50,9 +51,12 @@
 				bind:currentUploadUrl={bannerUrl}
 				name="banner"
 			/>
-			<LanguageSettings bind:selected={discussionLanguages} languages={data.languages} />
 		{/if}
 
+		<h2>Feed preferences</h2>
+		{#if !isPiefed}
+			<LanguageSettings bind:selected={discussionLanguages} languages={data.languages} />
+		{/if}
 		<Stack dir="r" gap={2}>
 			{#if !isPiefed}
 				<Select name="default_listing_type" value={data.localUser.default_listing_type} label="Default Listing">
@@ -72,6 +76,7 @@
 			</Select>
 		</Stack>
 
+		<h2>Privacy &amp; content</h2>
 		<Checkbox name="show_nsfw" checked={data.localUser.show_nsfw}>Show NSFW content</Checkbox>
 		{#if !isPiefed}
 			<Checkbox name="show_scores" checked={data.localUser.show_scores}>Show scores</Checkbox>
@@ -93,6 +98,8 @@
 				</p>
 			{/if}
 		</div>
+
+		<h2>Email notifications</h2>
 		<Checkbox name="send_notifications_to_email" checked={data.localUser.send_notifications_to_email}
 			>Send notifications to email</Checkbox
 		>

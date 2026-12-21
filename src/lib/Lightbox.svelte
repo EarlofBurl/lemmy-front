@@ -79,6 +79,7 @@
 	import { createEventDispatcher, onMount, onDestroy } from 'svelte';
 	import { browser } from '$app/environment';
 	import { Portal } from 'sheodox-ui';
+	import { acquireBodyScrollLock } from './scroll-lock';
 
 	export let src: string;
 
@@ -90,6 +91,7 @@
 	let dragging = false;
 	let lastX = 0;
 	let lastY = 0;
+	let releaseScrollLock: (() => void) | undefined;
 
 	function close() {
 		dispatch('close');
@@ -150,13 +152,16 @@
 	onMount(() => {
 		if (browser) {
 			document.addEventListener('keydown', onDocKeydown);
-			document.body.style.overflow = 'hidden';
+			releaseScrollLock = acquireBodyScrollLock();
 		}
 	});
 	onDestroy(() => {
 		if (browser) {
 			document.removeEventListener('keydown', onDocKeydown);
-			document.body.style.overflow = '';
+			// Nestable lock: restores the exact previous overflow once the last
+			// overlapping overlay (for example the post overlay) has released.
+			releaseScrollLock?.();
+			releaseScrollLock = undefined;
 		}
 	});
 </script>

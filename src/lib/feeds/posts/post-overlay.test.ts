@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createOverlayMouseBackHandler, isMouseBackButton } from './post-overlay';
+import { closeOverlayBeforeNavigation, createOverlayMouseBackHandler, isMouseBackButton } from './post-overlay';
 
 describe('overlay mouse Back handling', () => {
 	it('recognizes the physical Back button as button 3', () => {
@@ -39,6 +39,29 @@ describe('overlay mouse Back handling', () => {
 
 		expect(handler(event)).toBe(false);
 		expect(event.preventDefault).not.toHaveBeenCalled();
+		expect(close).not.toHaveBeenCalled();
+	});
+});
+
+describe('overlay navigation ordering', () => {
+	it('records and closes the overlay before the destination starts loading', () => {
+		const calls: string[] = [];
+		const closed = closeOverlayBeforeNavigation(
+			42,
+			() => calls.push('diagnostic'),
+			() => calls.push('close')
+		);
+		calls.push('load-destination');
+
+		expect(closed).toBe(true);
+		expect(calls).toEqual(['diagnostic', 'close', 'load-destination']);
+	});
+
+	it('does nothing when no overlay post is open', () => {
+		const record = vi.fn();
+		const close = vi.fn();
+		expect(closeOverlayBeforeNavigation(null, record, close)).toBe(false);
+		expect(record).not.toHaveBeenCalled();
 		expect(close).not.toHaveBeenCalled();
 	});
 });
