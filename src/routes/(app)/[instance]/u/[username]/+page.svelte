@@ -31,6 +31,9 @@
 			on:more={() => more(data.query.type)}
 			on:refresh={() => refresh(data, false)}
 			feedType="user"
+			profileId={data.profileId}
+			pageBaseUrl={data.pageBaseUrl}
+			{resetScrollOnProfileChange}
 			personView={data.personView}
 			{endOfFeed}
 			selectedType={data.query.type}
@@ -167,7 +170,7 @@
 	import type { PageData } from './$types';
 	import { createContentViewStore } from '$lib/content-views';
 	import type { ContentView } from '$lib/content-views';
-	import { getCachedFeed, setCachedFeed, cachedFeedStart } from '$lib/feed-cache';
+	import { feedCacheKey, getCachedFeed, isFeedRequestCurrent, setCachedFeed, cachedFeedStart } from '$lib/feed-cache';
 	import { syncReadStatesForCachedFeed } from '$lib/feeds/posts/scroll-read';
 	import { filterContentViews } from '$lib/feed-filter';
 	import { get } from 'svelte/store';
@@ -237,7 +240,10 @@
 	const vibeCheckOpen = localStorageBackedStore('user-page-sidebar-vibe-check-open', true);
 
 	const feedGeneration = createProfileFeedGeneration();
-	let loader: ReturnType<typeof initFeed>;
+	let loader: ReturnType<typeof initFeed>,
+		activeProfileId = data.profileId,
+		activeCacheKey = feedCacheKey(data.profileId, data.pageBaseUrl),
+		resetScrollOnProfileChange = false;
 	$: {
 		refresh(data);
 	}
@@ -278,13 +284,17 @@
 		// a refresh or data change replaces the loader, so any load still in
 		// flight belongs to a stale generation and must not apply its result
 		feedGeneration.bump();
+		resetScrollOnProfileChange = data.profileId !== activeProfileId;
+		activeProfileId = data.profileId;
+		activeCacheKey = feedCacheKey(data.profileId, data.pageBaseUrl);
 		syncProfileDiagnosticSession(data.personView.person.id);
 		// the cache is only used when navigating to the feed, an explicit
 		// refresh (button) always loads fresh data from the server
-		const cached = useCache ? getCachedFeed(data.pageBaseUrl) : undefined;
+		const cached = useCache ? getCachedFeed(activeCacheKey) : undefined;
 		if (cached) {
 			// restore the previous feed state (timeline persistence) instead of
 			// reloading from scratch, paging continues after the cached items
+			cvStore.clear();
 			cvStore.set(cached.items);
 			endOfFeed = cached.endOfFeed;
 			loadingContent = false;
@@ -348,38 +358,55 @@
 	}
 
 	async function more(cvType: string) {
-		if (endOfFeed || loadingContent) {
+		if (endOfFeed || loadingContent || !loader) {
 			recordProfileDiagnostic('profile-load-skip', { loadingContent, endOfFeed });
 			return;
 		}
 		loadingContent = true;
 
-		// snapshot route + generation before loading so the result is only
-		// applied when nothing refreshed or navigated away in the meantime
-		const cursor = feedGeneration.capture({ pathname: location.pathname, query: location.search });
+		// Snapshot route, generation, profile and cache key before loading. A
+		// response from the previous account must never enter the new feed.
+		const routeCursor = feedGeneration.capture({ pathname: location.pathname, query: location.search });
+		const cursor = {
+				generation: routeCursor.generation,
+				cacheKey: activeCacheKey,
+				profileId: activeProfileId,
+				query: routeCursor.query
+			},
+			requestLoader = loader;
 		const started = Date.now();
 		recordProfileDiagnostic('profile-load-start', { type: cvType });
 		try {
-			const more = (await loader.next()).value;
+			const more = (await requestLoader.next()).value;
 			recordProfileDiagnostic('profile-load-end', {
 				type: cvType,
 				durationMs: Date.now() - started,
 				queryChanged: cursor.query !== location.search,
-				pathChanged: cursor.pathname !== location.pathname,
+				pathChanged: routeCursor.pathname !== location.pathname,
 				received: more.contentViews.length,
 				error: !!more.error,
 				endOfFeed: more.endOfFeed
 			});
-			if (!feedGeneration.isCurrent(cursor, { pathname: location.pathname, query: location.search })) {
-				// refreshed, navigated or destroyed while loading: discard the result
-				// instead of letting it overwrite the current feed's state
+			const currentRoute = { pathname: location.pathname, query: location.search };
+			const current = {
+				generation: feedGeneration.current(),
+				cacheKey: activeCacheKey,
+				profileId: activeProfileId,
+				query: currentRoute.query
+			};
+			if (
+				!feedGeneration.isCurrent(routeCursor, currentRoute) ||
+				!isFeedRequestCurrent(cursor, current, get(profile).id)
+			) {
+				// refreshed, navigated, switched accounts or destroyed while loading:
+				// discard the result instead of overwriting the current feed's state
 				recordProfileDiagnostic('profile-load-stale', { type: cvType, generation: cursor.generation });
 				return;
 			}
 			loadingContentFailed = more.error;
 			cvStore.append(filterContentType(filterContentViews(more.contentViews, $postFilterKeywords), cvType));
 			endOfFeed = more.endOfFeed;
-			setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
+			setCachedFeed(cursor.cacheKey, get(cvStore), endOfFeed);
 
 			loadingContent = false;
 		} catch (error) {
@@ -387,7 +414,17 @@
 				type: cvType,
 				durationMs: Date.now() - started
 			});
-			if (feedGeneration.isCurrent(cursor, { pathname: location.pathname, query: location.search })) {
+			const currentRoute = { pathname: location.pathname, query: location.search };
+			const current = {
+				generation: feedGeneration.current(),
+				cacheKey: activeCacheKey,
+				profileId: activeProfileId,
+				query: currentRoute.query
+			};
+			if (
+				feedGeneration.isCurrent(routeCursor, currentRoute) &&
+				isFeedRequestCurrent(cursor, current, get(profile).id)
+			) {
 				loadingContent = false;
 				loadingContentFailed = true;
 			}
@@ -401,7 +438,7 @@
 		// invalidate in-flight loads so they can't apply results after destroy
 		feedGeneration.bump();
 		recordProfileDiagnostic('profile-destroy', { items: get(cvStore).length, endOfFeed });
-		setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
+		setCachedFeed(activeCacheKey, get(cvStore), endOfFeed);
 		if (profileDiagnosticSession) {
 			endFreezeDiagnosticSession('profile-close', profileDiagnosticSession);
 		}

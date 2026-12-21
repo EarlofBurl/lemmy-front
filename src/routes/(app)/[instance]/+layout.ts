@@ -65,6 +65,7 @@ export const load = (async () => {
 	return {
 		loggedIn: !!jwt,
 		site,
-		software: detection.profile
+		software: detection.profile,
+		profileId: currentProfile.id
 	};
 }) satisfies LayoutLoad;

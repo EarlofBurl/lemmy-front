@@ -6,6 +6,9 @@
 		on:refresh={() => refresh(data, false)}
 		{endOfFeed}
 		feedType="top"
+		profileId={data.profileId}
+		pageBaseUrl={data.pageBaseUrl}
+		{resetScrollOnProfileChange}
 		selectedType={data.query.type}
 		selectedListing={data.query.listing}
 		selectedSort={data.query.sort}
@@ -22,7 +25,8 @@
 	import { loadFeedData } from '$lib/feed-query';
 	import ContentViewProvider from '$lib/ContentViewProvider.svelte';
 	import { createContentViewStore } from '$lib/content-views';
-	import { getCachedFeed, setCachedFeed, cachedFeedStart } from '$lib/feed-cache';
+	import { feedCacheKey, getCachedFeed, isFeedRequestCurrent, setCachedFeed, cachedFeedStart } from '$lib/feed-cache';
+	import { profile } from '$lib/profiles/profiles';
 	import { syncReadStatesForCachedFeed } from '$lib/feeds/posts/scroll-read';
 	import { filterContentViews } from '$lib/feed-filter';
 	import { getSettingsContext } from '$lib/settings-context';
@@ -38,18 +42,27 @@
 	const cvStore = createContentViewStore();
 	const { postFilterKeywords } = getSettingsContext();
 
-	let loader: ReturnType<typeof initFeed>;
+	let loader: ReturnType<typeof initFeed>,
+		feedGeneration = 0,
+		activeProfileId = data.profileId,
+		activeCacheKey = feedCacheKey(data.profileId, data.pageBaseUrl),
+		resetScrollOnProfileChange = false;
 	$: {
 		refresh(data);
 	}
 
 	function refresh(d: PageData, useCache = true) {
+		feedGeneration += 1;
+		resetScrollOnProfileChange = d.profileId !== activeProfileId;
+		activeProfileId = d.profileId;
+		activeCacheKey = feedCacheKey(d.profileId, d.pageBaseUrl);
 		// the cache is only used when navigating to the feed, an explicit
 		// refresh (button) always loads fresh data from the server
-		const cached = useCache ? getCachedFeed(d.pageBaseUrl) : undefined;
+		const cached = useCache ? getCachedFeed(activeCacheKey) : undefined;
 		if (cached) {
 			// restore the previous feed state (timeline persistence) instead of
 			// reloading from scratch, paging continues after the cached items
+			cvStore.clear();
 			cvStore.set(cached.items);
 			endOfFeed = cached.endOfFeed;
 			loadingContent = false;
@@ -95,18 +108,31 @@
 		}
 		loadingContent = true;
 
-		const qs = location.search;
-		const feedData = (await loader.next()).value;
-		if (qs === location.search) {
+		const cursor = {
+				generation: feedGeneration,
+				cacheKey: activeCacheKey,
+				profileId: activeProfileId,
+				query: location.search
+			},
+			requestLoader = loader;
+		const feedData = (await requestLoader.next()).value;
+		const current = {
+			generation: feedGeneration,
+			cacheKey: activeCacheKey,
+			profileId: activeProfileId,
+			query: location.search
+		};
+		if (isFeedRequestCurrent(cursor, current, get(profile).id)) {
 			loadingContentFailed = feedData.error;
 			endOfFeed = feedData.endOfFeed;
 			cvStore.append(filterContentViews(feedData.contentViews, $postFilterKeywords));
-			setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
+			setCachedFeed(cursor.cacheKey, get(cvStore), endOfFeed);
 			loadingContent = false;
 		}
 	}
 
 	onDestroy(() => {
-		setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
+		feedGeneration += 1;
+		setCachedFeed(activeCacheKey, get(cvStore), endOfFeed);
 	});
 </script>

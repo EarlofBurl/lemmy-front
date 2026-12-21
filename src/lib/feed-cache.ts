@@ -3,9 +3,8 @@ import type { ContentView } from './content-views';
 
 /*
  * Client-side cache for feed contents and scroll positions, keyed by the
- * page URL (pathname + query). Lets the user return to a feed (from a post,
- * the settings, ...) and land exactly where they left off, like Reddit,
- * instead of the feed reloading from scratch and jumping to the top.
+ * active profile and page URL (pathname + query). Lets the user return to a
+ * feed without restoring another account's contents or scroll position.
  */
 
 interface FeedCacheEntry {
@@ -18,6 +17,32 @@ const FEED_CACHE_TTL_MS = 30 * 60 * 1000;
 // in-memory only, so a full page reload starts fresh but SPA navigation
 // (the common case when going "back" from a post) is instant
 const feedCache = new Map<string, FeedCacheEntry>();
+
+export function feedCacheKey(profileId: string, pageBaseUrl: string): string {
+	return `${encodeURIComponent(profileId)}:${pageBaseUrl}`;
+}
+
+export interface FeedRequestCursor {
+	generation: number;
+	cacheKey: string;
+	profileId: string;
+	query: string;
+}
+
+/** A late response may only update the exact profile/feed/request that started it. */
+export function isFeedRequestCurrent(
+	cursor: FeedRequestCursor,
+	current: FeedRequestCursor,
+	activeProfileId: string
+): boolean {
+	return (
+		cursor.generation === current.generation &&
+		cursor.cacheKey === current.cacheKey &&
+		cursor.profileId === current.profileId &&
+		cursor.query === current.query &&
+		cursor.profileId === activeProfileId
+	);
+}
 
 export function getCachedFeed(key: string): FeedCacheEntry | undefined {
 	const entry = feedCache.get(key);
@@ -49,22 +74,22 @@ export function cachedFeedStart(items: ContentView[]): { startPage: number; load
 	};
 }
 
-// scroll position of the feed's scroll container, per URL, survives reloads
-function scrollKey(url: URL): string {
-	return url.pathname + url.search;
+// scroll position of the feed's scroll container, per profile and URL
+export function feedScrollKey(url: URL, profileId: string): string {
+	return `feed-scroll:${feedCacheKey(profileId, url.pathname + url.search)}`;
 }
 
-export function getSavedFeedScroll(url: URL): number | null {
+export function getSavedFeedScroll(url: URL, profileId: string): number | null {
 	if (!browser) {
 		return null;
 	}
-	const val = sessionStorage.getItem(`feed-scroll:${scrollKey(url)}`);
+	const val = sessionStorage.getItem(feedScrollKey(url, profileId));
 	return val === null ? null : Number(val);
 }
 
-export function saveFeedScroll(url: URL, top: number) {
+export function saveFeedScroll(url: URL, top: number, profileId: string) {
 	if (!browser) {
 		return;
 	}
-	sessionStorage.setItem(`feed-scroll:${scrollKey(url)}`, String(Math.round(top)));
+	sessionStorage.setItem(feedScrollKey(url, profileId), String(Math.round(top)));
 }

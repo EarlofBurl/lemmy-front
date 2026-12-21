@@ -4,12 +4,14 @@ import { profile } from '$lib/profiles/profiles';
 
 export const load = (async ({ params, url }) => {
 	const username = params.username;
-	const { client } = get(profile);
+	const currentProfile = get(profile);
+	const { client } = currentProfile;
 
 	const details = await client.getPersonDetails({
 		username
 	});
 	return {
+		profileId: currentProfile.id,
 		personView: details.person_view,
 		personUsername: username,
 		moderates: details.moderates,

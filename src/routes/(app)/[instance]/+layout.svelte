@@ -418,11 +418,13 @@
 	import { createHotkeyMapStore } from '$lib/hotkey-store';
 	import { PollController } from '$lib/poll-controller';
 	import { InboxNotificationCoordinator } from '$lib/inbox-notification-coordinator';
+	import { siteUserCanModerate } from '$lib/moderation';
 
 	export let data;
 
 	const siteMeta = writable(data.site);
-	$: $siteMeta = data.site;
+	$: siteMatchesProfile = data.profileId === $profile.id;
+	$: $siteMeta = siteMatchesProfile ? data.site : { ...data.site, my_user: undefined };
 
 	// there's an overlay that shows when navigating, but if the navigation is fast we don't want to show it,
 	// so we delay it a little bit to cut down on annoying one or two frame flashes of the overlay
@@ -458,7 +460,19 @@
 		$headerSearchType = 'Posts';
 	}
 
-	$: isModerator = canModerate && ($siteMeta.my_user?.moderates.length ?? 0) > 0;
+	let reportSiteProfileId: string | undefined = data.profileId;
+	$: isModerator = canModerate && siteMatchesProfile && siteUserCanModerate($siteMeta);
+	$: if (!siteMatchesProfile) {
+		$unreadReportCount = 0;
+		reportSiteProfileId = undefined;
+	} else if (reportSiteProfileId !== data.profileId) {
+		// The identity poll fires before the invalidated site data commits. Fetch
+		// once more when a newly committed site belongs to a moderator account.
+		reportSiteProfileId = data.profileId;
+		if (isModerator) {
+			void checkUnreadReports();
+		}
+	}
 
 	beforeNavigate((navigation) => {
 		clearTimeout(showOverlayTimeout);
@@ -645,12 +659,13 @@
 	}
 
 	async function checkUnreadReports() {
-		if (!jwt || !isModerator || !canModerate) {
+		if (!jwt || !isModerator || !canModerate || !siteMatchesProfile) {
 			return;
 		}
 		const activeClient = client,
 			instance = $profile.instance,
 			username = $profile.username,
+			requestSiteProfileId = data.profileId,
 			request = ++reportRequestSequence;
 
 		try {
@@ -659,7 +674,9 @@
 				request !== reportRequestSequence ||
 				!isCurrentProfile(activeClient, instance, username) ||
 				!isModerator ||
-				!canModerate
+				!canModerate ||
+				!siteMatchesProfile ||
+				data.profileId !== requestSiteProfileId
 			) {
 				return;
 			}

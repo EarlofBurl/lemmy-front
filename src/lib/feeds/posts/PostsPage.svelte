@@ -48,9 +48,9 @@
 				use:focus
 				bind:this={feedColumnEl}
 				on:keydown={onFeedKeydown}
-				on:wheel={clearSelection}
-				on:pointerdown={clearSelection}
-				on:touchstart={clearSelection}
+				on:wheel={onFeedUserIntent}
+				on:pointerdown={onFeedUserIntent}
+				on:touchstart={onFeedUserIntent}
 			>
 				<ContentViewProvider store={cvHeaderStore}>
 					{#each $cvHeaderStore as contentView}
@@ -160,6 +160,9 @@
 	import { findHotkeyAction } from '$lib/hotkeys';
 
 	export let feedType: FeedType;
+	export let profileId: string;
+	export let pageBaseUrl: string;
+	export let resetScrollOnProfileChange = false;
 	export let loadingContent: boolean;
 	export let loadingContentFailed: boolean;
 	export let communityView: CommunityView | null = null;
@@ -180,6 +183,8 @@
 	const cvs: ContentView[] = [];
 
 	let feedColumnEl: HTMLElement;
+	let scrollSaveEnabled = false;
+	let scrollDirty = false;
 	// PostFeed's VirtualFeed api and viewport top, needed to handle hotkeys
 	let viewportTopIndex: number, virtualFeedApi: VirtualFeedAPI;
 	let feedItemAPIs: (PostLayoutAPI | CommentAPI | undefined)[] = [];
@@ -189,6 +194,19 @@
 
 	function clearSelection() {
 		selectedIndex = null;
+	}
+
+	function markFeedUserIntent() {
+		if (feedColumnEl && $cvStore.length > 0) {
+			// Intent enables observation, but only a resulting scroll event marks
+			// the position dirty; a plain click must not overwrite a saved offset.
+			scrollSaveEnabled = true;
+		}
+	}
+
+	function onFeedUserIntent() {
+		clearSelection();
+		markFeedUserIntent();
 	}
 
 	function onFeedRefresh() {
@@ -228,6 +246,7 @@
 		if (e.defaultPrevented || isElementEditable(e.target as HTMLElement)) {
 			return;
 		}
+		markFeedUserIntent();
 		const action = findHotkeyAction($navigationHotkeys, 'feed', e);
 		if (!action) {
 			if (isNativeScrollKey(e.key)) {
@@ -346,22 +365,103 @@
 		}
 	});
 
-	// timeline persistence: save the feed's scroll position per URL and restore
-	// it when coming back to this feed, so the user lands where they left off
+	// timeline persistence: save the feed's scroll position per profile and URL
+	// and restore it when coming back to this feed, so the user lands where they
+	// left off without carrying another account's position into the new feed.
 	let scrollRestored = false;
 	let scrollSaveTimeout: ReturnType<typeof setTimeout> | undefined;
+	let scrollRestoreTimeout: ReturnType<typeof setTimeout> | undefined;
+	let scrollProfileId = profileId;
+	let scrollUrl = new URL(pageBaseUrl, $page.url.origin);
+	let scrollGeneration = 0;
+	let scrollResetProfileId: string | null = null;
+
+	function scrollUrlKey(url: URL): string {
+		return url.pathname + url.search;
+	}
+
+	function saveCurrentFeedScroll() {
+		if (feedColumnEl) {
+			saveFeedScroll(scrollUrl, feedColumnEl.scrollTop, scrollProfileId);
+		}
+	}
+
+	// clear() runs before Svelte patches the DOM. Capture a user-modified old
+	// position here, while its scrollTop is still intact, and suppress the
+	// clamping scroll events caused by removing the old items.
+	const unsubscribeScrollStore = cvStore.subscribe((views) => {
+		if (views.length > 0) {
+			return;
+		}
+		if (scrollDirty) {
+			saveCurrentFeedScroll();
+		}
+		scrollSaveEnabled = false;
+		scrollDirty = false;
+		clearTimeout(scrollSaveTimeout);
+		clearTimeout(scrollRestoreTimeout);
+		scrollGeneration += 1;
+	});
+
+	function onScrollContextChange(nextProfileId: string, nextPageBaseUrl: string, resetForProfile: boolean) {
+		const nextUrl = new URL(nextPageBaseUrl, $page.url.origin);
+		const profileChanged = nextProfileId !== scrollProfileId;
+		const urlChanged = scrollUrlKey(nextUrl) !== scrollUrlKey(scrollUrl);
+		// The reset flag also covers a keyed remount, where the new component has
+		// no previous local profile value to compare against.
+		const resetProfile = resetForProfile && scrollResetProfileId !== nextProfileId;
+		if (resetProfile) {
+			scrollResetProfileId = nextProfileId;
+		}
+		if (!profileChanged && !urlChanged && !resetProfile) {
+			return;
+		}
+
+		// Save under the old capture before replacing it. If clear() already did
+		// this synchronously, scrollDirty is false and must not save a clamped value.
+		if (scrollDirty) {
+			saveCurrentFeedScroll();
+		}
+		scrollSaveEnabled = false;
+		scrollDirty = false;
+		clearTimeout(scrollSaveTimeout);
+		clearTimeout(scrollRestoreTimeout);
+		scrollGeneration += 1;
+		scrollProfileId = nextProfileId;
+		scrollUrl = nextUrl;
+		scrollRestored = profileChanged || resetProfile;
+		if ((profileChanged || resetProfile) && feedColumnEl) {
+			// An account switch always starts at the top; a plain URL navigation
+			// keeps the existing per-URL restore behavior below.
+			feedColumnEl.scrollTop = 0;
+		}
+	}
+
+	// Use profile and URL from committed page data, not the immediately changed
+	// stores: until invalidation commits, the visible feed still belongs to the
+	// old account/query and its scroll offset must stay under that old key.
+	$: onScrollContextChange(profileId, pageBaseUrl, resetScrollOnProfileChange);
 
 	function restoreFeedScroll() {
 		if (scrollRestored || !feedColumnEl) {
 			return;
 		}
+		if (scrollSaveEnabled) {
+			// The user interacted before the deferred restore ran; never pull them
+			// back to an older position afterwards.
+			scrollRestored = true;
+			return;
+		}
+		const generation = scrollGeneration,
+			url = scrollUrl,
+			profileId = scrollProfileId;
 		scrollRestored = true;
-		const saved = getSavedFeedScroll($page.url);
+		const saved = getSavedFeedScroll(url, profileId);
 		if (saved !== null && saved > 0) {
 			feedColumnEl.scrollTop = saved;
 			// re-apply shortly after, once the virtual feed measured real item heights
-			setTimeout(() => {
-				if (feedColumnEl) {
+			scrollRestoreTimeout = setTimeout(() => {
+				if (generation === scrollGeneration && feedColumnEl && !scrollSaveEnabled) {
 					feedColumnEl.scrollTop = saved;
 				}
 			}, 500);
@@ -370,31 +470,49 @@
 
 	// restore once feed content is rendered (cached feeds render immediately)
 	$: if (!scrollRestored && feedColumnEl && $cvStore.length > 0) {
-		tick().then(restoreFeedScroll);
+		const generation = scrollGeneration;
+		tick().then(() => {
+			if (generation === scrollGeneration) {
+				restoreFeedScroll();
+			}
+		});
 	}
 
 	function onFeedScroll() {
-		if (!feedColumnEl) {
+		if (!feedColumnEl || !scrollSaveEnabled) {
 			return;
 		}
+		scrollDirty = true;
+		const generation = scrollGeneration,
+			url = scrollUrl,
+			profileId = scrollProfileId;
 		clearTimeout(scrollSaveTimeout);
 		scrollSaveTimeout = setTimeout(() => {
-			if (feedColumnEl) {
-				saveFeedScroll($page.url, feedColumnEl.scrollTop);
+			if (
+				generation === scrollGeneration &&
+				scrollSaveEnabled &&
+				scrollDirty &&
+				profileId === scrollProfileId &&
+				scrollUrlKey(url) === scrollUrlKey(scrollUrl) &&
+				feedColumnEl
+			) {
+				saveFeedScroll(url, feedColumnEl.scrollTop, profileId);
 			}
 		}, 200);
 	}
 
 	onMount(() => {
 		feedColumnEl?.addEventListener('scroll', onFeedScroll, { passive: true });
-		restoreFeedScroll();
 	});
 
 	onDestroy(() => {
+		unsubscribeScrollStore();
 		feedColumnEl?.removeEventListener('scroll', onFeedScroll);
 		clearTimeout(scrollSaveTimeout);
-		if (feedColumnEl) {
-			saveFeedScroll($page.url, feedColumnEl.scrollTop);
+		clearTimeout(scrollRestoreTimeout);
+		scrollGeneration += 1;
+		if (scrollDirty) {
+			saveCurrentFeedScroll();
 		}
 	});
 </script>

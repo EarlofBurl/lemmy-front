@@ -12,8 +12,10 @@ export const load = (async ({ url }) => {
 		throw redirect(303, normalized.pathname + normalized.search);
 	}
 
-	const { settings } = get(profile);
+	const currentProfile = get(profile);
+	const { settings } = currentProfile;
 	return {
+		profileId: currentProfile.id,
 		query: {
 			sort: url.searchParams.get('sort') ?? settings.default_sort_type,
 			listing: url.searchParams.get('listing') ?? settings.default_listing_type,

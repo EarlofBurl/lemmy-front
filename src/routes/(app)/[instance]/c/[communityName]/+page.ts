@@ -3,7 +3,8 @@ import { profile } from '$lib/profiles/profiles';
 import { get } from 'svelte/store';
 
 export const load = (async ({ url, params }) => {
-	const { client, settings } = get(profile);
+	const currentProfile = get(profile);
+	const { client, settings } = currentProfile;
 	const cv = await client.getCommunity({
 		name: params.communityName
 	});
@@ -17,6 +18,7 @@ export const load = (async ({ url, params }) => {
 		},
 		communityName: params.communityName,
 		communityRes: cv,
+		profileId: currentProfile.id,
 		pageBaseUrl: url.pathname + url.search
 	};
 }) satisfies PageLoad;

@@ -107,37 +107,39 @@
 	</section>
 </form>
 
-<Stack dir="c" gap={2}>
-	<ContentViewProvider store={cvStore}>
-		<VirtualFeed
-			feedSize={$cvStore.length}
-			on:more={more}
-			{endOfFeed}
-			feedEndIcon="file-circle-xmark"
-			feedEndMessage="No more reports!"
-			loading={loadingContent}
-			loadMoreFailed={loadingContentFailed}
-		>
-			<svelte:fragment let:index>
-				{@const content = $cvStore[index]}
-				{#if content.type === 'post-report'}
-					<ReportedPost
-						view={content.view}
-						bannedFromCommunity={$bannedUsers.get(content.view.post_creator.id) ?? false}
-					/>
-				{:else if content.type === 'comment-report'}
-					<ReportedComment
-						view={content.view}
-						bannedFromCommunity={$bannedUsers.get(content.view.comment_creator.id) ?? false}
-					/>
-				{/if}
-				{#if index + 1 < $cvStore.length}
-					<hr class="w-100 my-6" />
-				{/if}
-			</svelte:fragment>
-		</VirtualFeed>
-	</ContentViewProvider>
-</Stack>
+{#if canAccessReports}
+	<Stack dir="c" gap={2}>
+		<ContentViewProvider store={cvStore}>
+			<VirtualFeed
+				feedSize={$cvStore.length}
+				on:more={more}
+				{endOfFeed}
+				feedEndIcon="file-circle-xmark"
+				feedEndMessage="No more reports!"
+				loading={loadingContent}
+				loadMoreFailed={loadingContentFailed}
+			>
+				<svelte:fragment let:index>
+					{@const content = $cvStore[index]}
+					{#if content.type === 'post-report'}
+						<ReportedPost
+							view={content.view}
+							bannedFromCommunity={$bannedUsers.get(content.view.post_creator.id) ?? false}
+						/>
+					{:else if content.type === 'comment-report'}
+						<ReportedComment
+							view={content.view}
+							bannedFromCommunity={$bannedUsers.get(content.view.comment_creator.id) ?? false}
+						/>
+					{/if}
+					{#if index + 1 < $cvStore.length}
+						<hr class="w-100 my-6" />
+					{/if}
+				</svelte:fragment>
+			</VirtualFeed>
+		</ContentViewProvider>
+	</Stack>
+{/if}
 
 <script lang="ts">
 	import { Stack } from 'sheodox-ui';
@@ -161,6 +163,7 @@
 	import { writable } from 'svelte/store';
 	import { setBannedUsers } from './banned-users-context';
 	import { profile } from '$lib/profiles/profiles';
+	import { siteUserCanModerate } from '$lib/moderation';
 
 	export let data;
 
@@ -168,9 +171,10 @@
 	let selectedType = data.query.type;
 	let formEl: HTMLFormElement;
 
-	const { checkUnreadReports } = getAppContext();
+	const { checkUnreadReports, siteMeta } = getAppContext();
 	$: client = $profile.client;
 	$: jwt = $profile.jwt;
+	$: canAccessReports = data.profileId === $profile.id && siteUserCanModerate($siteMeta);
 
 	const cvStore = createContentViewStore();
 	const bannedUsers = writable(new Map<number, boolean>());
@@ -183,6 +187,9 @@
 		loader: ReturnType<typeof initFeed>;
 
 	$: refreshState = createStatefulAction(async () => {
+		if (!canAccessReports) {
+			return;
+		}
 		checkUnreadReports();
 		loader = initFeed(data);
 		cvStore.clear();
@@ -190,10 +197,19 @@
 	});
 
 	$: {
-		checkUnreadReports();
-		loader = initFeed(data);
-		// load the first page of data
-		more();
+		if (canAccessReports) {
+			checkUnreadReports();
+			loader = initFeed(data);
+			// load the first page of data
+			more();
+		} else {
+			// Do not leave the previous account's report queue visible while the
+			// invalidated route is loading or rejecting the new account.
+			cvStore.clear();
+			loadingContent = false;
+			loadingContentFailed = false;
+			endOfFeed = false;
+		}
 	}
 
 	type RepordsData = Awaited<ReturnType<typeof fetchReportsPage>>;
@@ -233,7 +249,7 @@
 	}
 
 	async function fetchReportsPage(page: number, data: PageData) {
-		if (!jwt) {
+		if (!jwt || !canAccessReports) {
 			return;
 		}
 
@@ -267,14 +283,21 @@
 	}
 
 	async function more() {
-		if (endOfFeed || loadingContent) {
+		if (!canAccessReports || endOfFeed || loadingContent) {
 			return;
 		}
 		loadingContent = true;
 
-		const qs = location.search;
+		const qs = location.search,
+			requestProfileId = $profile.id,
+			requestDataProfileId = data.profileId;
 		const feedData = (await loader.next()).value;
-		if (qs === location.search) {
+		if (
+			qs === location.search &&
+			requestProfileId === $profile.id &&
+			requestDataProfileId === data.profileId &&
+			canAccessReports
+		) {
 			loadingContentFailed = feedData.error;
 			endOfFeed = feedData.endOfFeed;
 			if (!feedData.error && feedData.response) {
