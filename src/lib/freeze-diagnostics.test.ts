@@ -51,7 +51,10 @@ afterEach(() => {
 
 function storedEvents() {
 	const raw = storage.getItem(EVENT_KEY);
-	return raw ? (JSON.parse(raw) as { events: Array<{ type: string; details?: Record<string, unknown> }> }).events : [];
+	return raw
+		? (JSON.parse(raw) as { events: Array<{ type: string; session: string; details?: Record<string, unknown> }> })
+				.events
+		: [];
 }
 
 describe('freeze diagnostics', () => {
@@ -185,5 +188,73 @@ describe('freeze diagnostics', () => {
 		expect(storage.getItem(EVENT_KEY)).toBeNull();
 		cleanup();
 		expect(window.__fediDiagnostics).toBeUndefined();
+	});
+
+	it('classifies routes without retaining usernames, communities or post paths', async () => {
+		const { diagnosticRouteKind } = await loadDiagnostics();
+		expect(diagnosticRouteKind(new URL('https://fedi.front/lemmy.world/u/private-name'))).toBe('profile');
+		expect(diagnosticRouteKind(new URL('https://fedi.front/lemmy.world/c/private-community'))).toBe('community');
+		expect(diagnosticRouteKind(new URL('https://fedi.front/lemmy.world/c/post'))).toBe('community');
+		expect(diagnosticRouteKind(new URL('https://fedi.front/lemmy.world/u/post'))).toBe('profile');
+		expect(diagnosticRouteKind(new URL('https://fedi.front/lemmy.world/post/42'))).toBe('post');
+		expect(diagnosticRouteKind(new URL('https://fedi.front/lemmy.world/inbox'))).toBe('inbox');
+		expect(diagnosticRouteKind(new URL('https://fedi.front/lemmy.world/settings'))).toBe('settings');
+		expect(diagnosticRouteKind(new URL('https://fedi.front/instance'))).toBe('instance');
+		expect(diagnosticRouteKind(new URL('https://fedi.front/lemmy.world'))).toBe('feed');
+		expect(diagnosticRouteKind(undefined)).toBe('unknown');
+	});
+
+	it('keeps late events on their original session and ignores a stale session close', async () => {
+		const diagnostics = await loadDiagnostics();
+		diagnostics.enableFreezeDiagnostics();
+		const first = diagnostics.startFreezeDiagnosticSession('first')!;
+		const second = diagnostics.startFreezeDiagnosticSession('second')!;
+
+		expect(first).not.toBe(second);
+		expect(diagnostics.getActiveFreezeDiagnosticSession()).toBe(second);
+		expect(diagnostics.getActiveFreezeDiagnosticSessionReason()).toBe('second');
+		diagnostics.recordDiagnostic('explicit-no-session', { value: 0 }, undefined);
+		diagnostics.endFreezeDiagnosticSession('undefined-close', undefined);
+		expect(diagnostics.getActiveFreezeDiagnosticSession()).toBe(second);
+		expect(diagnostics.getActiveFreezeDiagnosticSessionReason()).toBe('second');
+		diagnostics.recordDiagnostic('late-first', { value: 1 }, first);
+		diagnostics.endFreezeDiagnosticSession('stale-close', first);
+		expect(diagnostics.getActiveFreezeDiagnosticSession()).toBe(second);
+		diagnostics.recordDiagnostic('current-second');
+		diagnostics.endFreezeDiagnosticSession('done', second);
+
+		const dumped = JSON.parse(diagnostics.dumpFreezeDiagnostics()) as {
+			activeSession: string | null;
+			events: Array<{ type: string; session: string }>;
+		};
+		expect(dumped.events.find((event) => event.type === 'explicit-no-session')).toBeUndefined();
+		expect(dumped.events.find((event) => event.type === 'late-first')?.session).toBe(first);
+		expect(dumped.events.find((event) => event.type === 'current-second')?.session).toBe(second);
+		expect(dumped.events.at(-1)).toMatchObject({ type: 'session-end', session: second });
+		expect(dumped.events.filter((event) => event.type === 'session-end' && event.session === second)).toHaveLength(1);
+		expect(dumped.activeSession).toBeNull();
+		expect(diagnostics.getActiveFreezeDiagnosticSessionReason()).toBeUndefined();
+	});
+
+	it('measures reactive work against an explicit session and returns the original result', async () => {
+		const diagnostics = await loadDiagnostics();
+		diagnostics.enableFreezeDiagnostics();
+		const session = diagnostics.startFreezeDiagnosticSession('profile')!;
+		const callback = vi.fn(() => 42);
+
+		expect(diagnostics.measureDiagnostic('profile-vibe', { items: 3 }, callback, session)).toBe(42);
+		expect(callback).toHaveBeenCalledOnce();
+		const withoutSession = vi.fn(() => 7);
+		expect(diagnostics.measureDiagnostic('not-recorded', {}, withoutSession, undefined)).toBe(7);
+		expect(withoutSession).toHaveBeenCalledOnce();
+		diagnostics.endFreezeDiagnosticSession('done', session);
+
+		const dumped = JSON.parse(diagnostics.dumpFreezeDiagnostics()) as {
+			events: Array<{ type: string; session: string; details?: Record<string, unknown> }>;
+		};
+		expect(dumped.events.find((event) => event.type === 'not-recorded')).toBeUndefined();
+		const measured = dumped.events.find((event) => event.type === 'profile-vibe');
+		expect(measured?.session).toBe(session);
+		expect(measured?.details).toMatchObject({ items: 3, durationMs: expect.any(Number) });
 	});
 });

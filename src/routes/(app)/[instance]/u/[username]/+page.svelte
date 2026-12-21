@@ -182,12 +182,48 @@
 	import Vibe from '$lib/feeds/posts/Vibe.svelte';
 	import { getAppContext } from '$lib/app-context';
 	import type { Community } from 'lemmy-js-client';
+	import {
+		endFreezeDiagnosticSession,
+		getActiveFreezeDiagnosticSessionReason,
+		measureDiagnostic,
+		recordDiagnostic,
+		startFreezeDiagnosticSession,
+		type DiagnosticDetails
+	} from '$lib/freeze-diagnostics';
 
 	export let data;
 
 	const { showModlogWarning, postFilterKeywords } = getSettingsContext();
 	const { siteMeta } = getAppContext();
 	const cvStore = createContentViewStore();
+	let profileDiagnosticPersonId: number | undefined;
+	let profileDiagnosticSession: string | undefined;
+
+	function syncProfileDiagnosticSession(personId: number): void {
+		if (personId === profileDiagnosticPersonId && getActiveFreezeDiagnosticSessionReason() !== 'profile-menu') {
+			return;
+		}
+		if (profileDiagnosticSession) {
+			endFreezeDiagnosticSession('profile-replaced', profileDiagnosticSession);
+		}
+		profileDiagnosticPersonId = personId;
+		profileDiagnosticSession = startFreezeDiagnosticSession('profile-open');
+	}
+
+	syncProfileDiagnosticSession(data.personView.person.id);
+
+	function recordProfileDiagnostic(type: string, details: DiagnosticDetails = {}): void {
+		if (profileDiagnosticSession) {
+			recordDiagnostic(type, details, profileDiagnosticSession);
+		}
+	}
+
+	function measureProfileDiagnostic<T>(type: string, details: DiagnosticDetails, callback: () => T): T {
+		if (profileDiagnosticSession) {
+			return measureDiagnostic(type, details, callback, profileDiagnosticSession);
+		}
+		return callback();
+	}
 
 	const userBioOpen = localStorageBackedStore('user-page-sidebar-bio-open', true);
 	const userStatsOpen = localStorageBackedStore('user-page-sidebar-stats-open', true);
@@ -203,39 +239,53 @@
 	$: softwareProfile = $softwareProfiles[normalizeHost($profile.instance)] ?? getSoftwareProfile($profile.instance);
 	$: canSaveSettings = profileHasCapability(softwareProfile, 'saveUserSettings');
 	$: userAddress = '@' + nameAtInstance(data.personView.person, '', { alwaysShowInstance: true });
-	$: posts = $cvStore.filter((cv) => cv.type === 'post');
-	$: comments = $cvStore.filter((cv) => cv.type === 'comment');
+	$: posts = measureProfileDiagnostic('profile-filter-posts', { items: $cvStore.length }, () =>
+		$cvStore.filter((cv) => cv.type === 'post')
+	);
+	$: comments = measureProfileDiagnostic('profile-filter-comments', { items: $cvStore.length }, () =>
+		$cvStore.filter((cv) => cv.type === 'comment')
+	);
 	$: iAmAMod = ($siteMeta.my_user?.moderates?.length ?? 0) > 0;
 
-	$: vibeScorePosts = posts.reduce((total, cv) => {
-		return total + cv.score;
-	}, 0);
+	$: vibeScorePosts = measureProfileDiagnostic('profile-vibe-posts', { items: posts.length }, () =>
+		posts.reduce((total, cv) => {
+			return total + cv.score;
+		}, 0)
+	);
 
-	$: vibeScoreComments = comments.reduce((total, cv) => {
-		return total + cv.score;
-	}, 0);
+	$: vibeScoreComments = measureProfileDiagnostic('profile-vibe-comments', { items: comments.length }, () =>
+		comments.reduce((total, cv) => {
+			return total + cv.score;
+		}, 0)
+	);
 
-	$: vibeCommunitiesByScore = Array.from(
-		([...posts, ...comments] as (ContentViewPost | ContentViewComment)[])
-			.reduce((done, cv) => {
-				const communityId = cv.view.community.id;
-				const current = done.get(communityId);
-				if (current) {
-					done.set(communityId, {
-						...current,
-						score: current.score + cv.score
-					});
-				} else {
-					done.set(communityId, { score: 1, community: cv.view.community });
-				}
-				return done;
-			}, new Map<number, { community: Community; score: number }>())
-			.values()
-	).sort((a, b) => {
-		return b.score - a.score;
-	});
+	$: vibeCommunitiesByScore = measureProfileDiagnostic(
+		'profile-vibe-communities',
+		{ items: posts.length + comments.length },
+		() =>
+			Array.from(
+				([...posts, ...comments] as (ContentViewPost | ContentViewComment)[])
+					.reduce((done, cv) => {
+						const communityId = cv.view.community.id;
+						const current = done.get(communityId);
+						if (current) {
+							done.set(communityId, {
+								...current,
+								score: current.score + cv.score
+							});
+						} else {
+							done.set(communityId, { score: 1, community: cv.view.community });
+						}
+						return done;
+					}, new Map<number, { community: Community; score: number }>())
+					.values()
+			).sort((a, b) => {
+				return b.score - a.score;
+			})
+	);
 
 	function refresh(data: PageData, useCache = true) {
+		syncProfileDiagnosticSession(data.personView.person.id);
 		// the cache is only used when navigating to the feed, an explicit
 		// refresh (button) always loads fresh data from the server
 		const cached = useCache ? getCachedFeed(data.pageBaseUrl) : undefined;
@@ -306,23 +356,48 @@
 
 	async function more(cvType: string) {
 		if (endOfFeed || loadingContent) {
+			recordProfileDiagnostic('profile-load-skip', { loadingContent, endOfFeed });
 			return;
 		}
 		loadingContent = true;
 
 		const qs = location.search;
-		const more = (await loader.next()).value;
-		if (qs === location.search) {
-			loadingContentFailed = more.error;
-			cvStore.append(filterContentType(filterContentViews(more.contentViews, $postFilterKeywords), cvType));
-			endOfFeed = more.endOfFeed;
-			setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
+		const path = location.pathname;
+		const started = Date.now();
+		recordProfileDiagnostic('profile-load-start', { type: cvType });
+		try {
+			const more = (await loader.next()).value;
+			recordProfileDiagnostic('profile-load-end', {
+				type: cvType,
+				durationMs: Date.now() - started,
+				queryChanged: qs !== location.search,
+				pathChanged: path !== location.pathname,
+				received: more.contentViews.length,
+				error: !!more.error,
+				endOfFeed: more.endOfFeed
+			});
+			if (qs === location.search) {
+				loadingContentFailed = more.error;
+				cvStore.append(filterContentType(filterContentViews(more.contentViews, $postFilterKeywords), cvType));
+				endOfFeed = more.endOfFeed;
+				setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
 
-			loadingContent = false;
+				loadingContent = false;
+			}
+		} catch (error) {
+			recordProfileDiagnostic('profile-load-error', {
+				type: cvType,
+				durationMs: Date.now() - started
+			});
+			throw error;
 		}
 	}
 
 	onDestroy(() => {
+		recordProfileDiagnostic('profile-destroy', { items: get(cvStore).length, endOfFeed });
 		setCachedFeed(data.pageBaseUrl, get(cvStore), endOfFeed);
+		if (profileDiagnosticSession) {
+			endFreezeDiagnosticSession('profile-close', profileDiagnosticSession);
+		}
 	});
 </script>

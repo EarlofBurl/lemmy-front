@@ -196,7 +196,7 @@
 	import { getSettingsContext } from './settings-context';
 	import { setPostRead } from './feeds/posts/scroll-read';
 	import { get } from 'svelte/store';
-	import { createEventDispatcher, onMount, tick } from 'svelte';
+	import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
 	import {
 		commentViewToContentView,
 		createContentViewStore,
@@ -223,6 +223,7 @@
 	import { makePostAssertions, type PostLayoutAPI } from './feeds/posts/post-utils';
 	import { getAppContext } from './app-context';
 	import { recordDiagnostic } from './freeze-diagnostics';
+	import { PostLifecycleMonitor } from './post-lifecycle';
 
 	const dispatch = createEventDispatcher<{ close: void }>();
 
@@ -237,6 +238,9 @@
 	// when we are viewing a post directly we'll already know the cross posts, but we need
 	// to load them on mount when viewing in a feed adjacent post
 	export let crossPosts: PostView[] | null = null;
+	// Only the overlay supplies its session explicitly; other PostPage contexts
+	// must not attach their requests to an unrelated active diagnostic session.
+	export let diagnosticSession: string | undefined = undefined;
 
 	const showNewCommentComposer = localStorageBackedStore('show-new-comment-composer', true);
 	const { nsfwImageHandling, commentDefaultSort, markReadOnOpen, navigationHotkeys } = getSettingsContext();
@@ -259,6 +263,7 @@
 	$: postAssertions = makePostAssertions(postView);
 
 	const postCVStore = getContentViewStore();
+	const lifecycle = new PostLifecycleMonitor(() => postView.post.id, recordDiagnostic, diagnosticSession);
 
 	const commentCVStore = createContentViewStore();
 	if (initialCommentViews) {
@@ -545,9 +550,11 @@
 		}
 
 		loadingComments = true;
+		const request = lifecycle.startRequest('comments');
 
 		try {
 			const newCvs = await queryFn();
+			lifecycle.finishRequest(request, { received: newCvs.length });
 
 			const newComments = newCvs.filter((cv) => !loadedCommentIds.has(cv.comment.id));
 
@@ -570,12 +577,13 @@
 				error: true
 			};
 		} finally {
+			lifecycle.finishRequest(request);
 			loadingComments = false;
 		}
 	}
 
 	async function loadNextCommentPage() {
-		recordDiagnostic('comments-load-start', {
+		lifecycle.record('comments-load-start', {
 			postId: postView.post.id,
 			page: commentsPageNum,
 			loadingComments,
@@ -608,7 +616,7 @@
 			// revert to the failed page, so it can be retried
 			commentsPageNum--;
 		}
-		recordDiagnostic('comments-load-end', {
+		lifecycle.record('comments-load-end', {
 			postId: postView.post.id,
 			page: commentsPageNum,
 			comments,
@@ -668,28 +676,38 @@
 		commentsAnchor?.scrollIntoView({ block: 'start' });
 	}
 
+	onDestroy(() => {
+		lifecycle.destroy();
+	});
+
 	onMount(async () => {
 		commentsMounted = true;
-		recordDiagnostic('post-mount', { postId: postView.post.id, loggedIn: !!jwt });
+		lifecycle.record('post-mount', { postId: postView.post.id, loggedIn: !!jwt });
 		if (jwt) {
-			// getting the post has a side effect of marking its comments as read;
-			// the post itself is only marked read if the user wants it to be
-			const res = await client.getPost({ id: postView.post.id }).then((res) => {
-				if (get(markReadOnOpen)) {
-					res.post_view.read = true;
-					res.post_view.unread_comments = 0;
-				}
-				return res;
-			});
-			recordDiagnostic('post-get', { postId: postView.post.id, crossPosts: res.cross_posts.length });
-			crossPosts = res.cross_posts;
-			postCVStore.updateView(postViewToContentView(res.post_view));
-			recordDiagnostic('post-update-view', { postId: postView.post.id });
+			const request = lifecycle.startRequest('post-get');
+			try {
+				// getting the post has a side effect of marking its comments as read;
+				// the post itself is only marked read if the user wants it to be
+				const res = await client.getPost({ id: postView.post.id }).then((res) => {
+					if (get(markReadOnOpen)) {
+						res.post_view.read = true;
+						res.post_view.unread_comments = 0;
+					}
+					return res;
+				});
+				lifecycle.finishRequest(request, { crossPosts: res.cross_posts.length });
+				lifecycle.record('post-get', { postId: postView.post.id, crossPosts: res.cross_posts.length });
+				crossPosts = res.cross_posts;
+				postCVStore.updateView(postViewToContentView(res.post_view));
+				lifecycle.record('post-update-view', { postId: postView.post.id });
 
-			if (get(markReadOnOpen)) {
-				// mark it on the server as well so the read state persists
-				recordDiagnostic('post-mark-read', { postId: postView.post.id });
-				setPostRead(postView.post.id, true);
+				if (get(markReadOnOpen)) {
+					// mark it on the server as well so the read state persists
+					lifecycle.record('post-mark-read', { postId: postView.post.id });
+					setPostRead(postView.post.id, true);
+				}
+			} finally {
+				lifecycle.finishRequest(request);
 			}
 		}
 	});

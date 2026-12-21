@@ -35,6 +35,7 @@
 	import { logout } from '$lib/settings/auth';
 	import { invalidateAll } from '$app/navigation';
 	import { config } from '$lib/config';
+	import { endFreezeDiagnosticSession, startFreezeDiagnosticSession } from '$lib/freeze-diagnostics';
 
 	const dispatch = createEventDispatcher<{
 		accounts: void;
@@ -65,11 +66,30 @@
 	// otherwise show all other instances they have accounts on
 	$: allowedInstances = config.forcedInstance ? forceInstanceChoices : otherInstanceChoices;
 
+	function onProfileClick(event: MouseEvent): void {
+		// Modified clicks open another tab and must not leave a session behind in
+		// this tab. A same-path click needs no replacement session either.
+		if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+			return;
+		}
+		const targetPath = `/${$profile.instance}/u/${$profile.username}`.replace(/\/+$/, '');
+		if (window.location.pathname.replace(/\/+$/, '') === targetPath) {
+			return;
+		}
+		const session = startFreezeDiagnosticSession('profile-menu');
+		if (session) {
+			// Fallback for an aborted navigation; the expected ID makes this a
+			// no-op after the profile page or an overlay takes over the session.
+			setTimeout(() => endFreezeDiagnosticSession('profile-menu-timeout', session), 30_000);
+		}
+	}
+
 	$: links = [
 		{
 			text: 'Profile',
 			icon: 'user',
 			href: `/${$profile.instance}/u/${$profile.username}`,
+			click: onProfileClick,
 			disabled: !loggedIn,
 			as: 'a'
 		},

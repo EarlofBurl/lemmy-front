@@ -41,6 +41,7 @@ let enabled: boolean | undefined;
 let loaded = false;
 let events: DiagnosticEvent[] = [];
 let activeSession: string | undefined;
+let activeSessionReason: string | undefined;
 let persistTimer: ReturnType<typeof setTimeout> | undefined;
 let monitorCleanup: (() => void) | undefined;
 
@@ -120,16 +121,75 @@ function now(): number {
 	return typeof performance === 'undefined' ? Date.now() : performance.now();
 }
 
-export function recordDiagnostic(type: string, details?: DiagnosticDetails): void {
-	if (!isEnabled() || !activeSession) {
+export function recordDiagnostic(type: string, details?: DiagnosticDetails, ...sessionArg: [session?: string]): void {
+	// An explicitly passed undefined means no session; omitting the argument
+	// uses the active session. This avoids the usual default-parameter trap.
+	const session = sessionArg.length === 0 ? activeSession : sessionArg[0];
+	if (!isEnabled() || !session) {
 		return;
 	}
 	ensureLoaded();
-	events.push({ t: Math.round(now()), session: activeSession, type, details });
+	events.push({ t: Math.round(now()), session, type, details });
 	if (events.length > MAX_EVENTS) {
 		events = events.slice(-MAX_EVENTS);
 	}
 	schedulePersist();
+}
+
+export function getActiveFreezeDiagnosticSession(): string | undefined {
+	return activeSession;
+}
+
+export function getActiveFreezeDiagnosticSessionReason(): string | undefined {
+	return activeSessionReason;
+}
+
+/** Route categories avoid logging usernames, community names or other path contents. */
+export function diagnosticRouteKind(url: URL | undefined): string {
+	if (!url) {
+		return 'unknown';
+	}
+	const segments = url.pathname.split('/').filter(Boolean);
+	if (segments[0] === 'instance') {
+		return 'instance';
+	}
+	// App routes are /{instance}/{section}; never classify by names deeper in
+	// the path, because users and communities can themselves be named "post".
+	const section = segments[1];
+	if (section === 'post' || section === 'comment' || section === 'message') {
+		return 'post';
+	}
+	if (section === 'u') {
+		return 'profile';
+	}
+	if (section === 'c') {
+		return 'community';
+	}
+	if (section === 'settings') {
+		return 'settings';
+	}
+	if (section === 'inbox') {
+		return 'inbox';
+	}
+	return 'feed';
+}
+
+export function measureDiagnostic<T>(
+	type: string,
+	details: DiagnosticDetails,
+	callback: () => T,
+	...sessionArg: [session?: string]
+): T {
+	const session = sessionArg.length === 0 ? activeSession : sessionArg[0];
+	if (!isEnabled() || !session) {
+		return callback();
+	}
+	const started = now();
+	try {
+		return callback();
+	} finally {
+		recordDiagnostic(type, { ...details, durationMs: Math.round((now() - started) * 100) / 100 }, session);
+	}
 }
 
 export function startFreezeDiagnosticSession(reason: string, details: DiagnosticDetails = {}): string | undefined {
@@ -139,17 +199,21 @@ export function startFreezeDiagnosticSession(reason: string, details: Diagnostic
 	if (activeSession) {
 		endFreezeDiagnosticSession('replaced');
 	}
-	activeSession = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-	recordDiagnostic('session-start', { ...details, reason, wallTime: new Date().toISOString() });
-	return activeSession;
+	const session = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+	activeSession = session;
+	activeSessionReason = reason;
+	recordDiagnostic('session-start', { ...details, reason, wallTime: new Date().toISOString() }, session);
+	return session;
 }
 
-export function endFreezeDiagnosticSession(reason: string): void {
-	if (!activeSession) {
+export function endFreezeDiagnosticSession(reason: string, ...expectedSessionArg: [expectedSession?: string]): void {
+	const expectedSession = expectedSessionArg.length === 0 ? activeSession : expectedSessionArg[0];
+	if (!activeSession || !expectedSession || activeSession !== expectedSession) {
 		return;
 	}
-	recordDiagnostic('session-end', { reason });
+	recordDiagnostic('session-end', { reason }, expectedSession);
 	activeSession = undefined;
+	activeSessionReason = undefined;
 	schedulePersist();
 }
 
@@ -172,6 +236,7 @@ export function disableFreezeDiagnostics(): void {
 		recordDiagnostic('session-end', { reason: 'diagnostics-disabled' });
 	}
 	activeSession = undefined;
+	activeSessionReason = undefined;
 	enabled = false;
 	if (hasBrowserStorage()) {
 		try {
@@ -316,7 +381,10 @@ function startMonitors(): void {
 		const drift = current - expected;
 		expected = current + PERSIST_DELAY_MS;
 		if (drift > 500) {
-			recordDiagnostic('event-loop-lag', { driftMs: Math.round(drift) });
+			recordDiagnostic('event-loop-lag', {
+				driftMs: Math.round(drift),
+				visibility: typeof document === 'undefined' ? 'unknown' : document.visibilityState
+			});
 		}
 	}, PERSIST_DELAY_MS);
 	cleanups.push(() => clearInterval(interval));
