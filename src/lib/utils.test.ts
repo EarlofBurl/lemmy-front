@@ -1,12 +1,29 @@
 import { afterEach, it, describe, expect, vi } from 'vitest';
+import { get } from 'svelte/store';
 import {
 	CrossTabMessageTypes,
+	localStorageBackedStore,
+	localStorageGet,
 	localStorageSet,
 	isElementEditable,
 	isInteractiveElementBetween,
 	submitOnHardEnter,
 	weakOnClick
 } from './utils';
+
+function createLocalStorageMock(initial: Record<string, string> = {}) {
+	const values = new Map(Object.entries(initial));
+	return {
+		values,
+		getItem: vi.fn((key: string) => values.get(key) ?? null),
+		setItem: vi.fn((key: string, value: string) => {
+			values.set(key, String(value));
+		}),
+		removeItem: vi.fn((key: string) => {
+			values.delete(key);
+		})
+	};
+}
 
 function assertEnumValueUniqueness(enumName: string, enm: Record<string, string>) {
 	// reverse of the enum, `value: key` to find conflicting names
@@ -183,5 +200,90 @@ describe('localStorageSet', () => {
 			['empty', '""']
 		]);
 		expect(removeItem).not.toHaveBeenCalled();
+	});
+});
+
+describe('localStorage legacy values', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('removes undefined and null only when null is not a valid default', () => {
+		const storage = createLocalStorageMock({
+			undefinedKey: 'undefined',
+			nullKey: 'null',
+			nullableKey: 'null'
+		});
+		vi.stubGlobal('localStorage', storage);
+
+		expect(localStorageGet('undefinedKey', 'fallback')).toBe('fallback');
+		expect(localStorageGet('nullKey', 'fallback')).toBe('fallback');
+		expect(localStorageGet<string | null>('nullableKey', null)).toBeNull();
+		expect(storage.removeItem.mock.calls).toEqual([['undefinedKey'], ['nullKey']]);
+		expect(storage.values.has('nullableKey')).toBe(true);
+	});
+
+	it('preserves valid false, zero and empty-string values', () => {
+		const storage = createLocalStorageMock({ falseKey: 'false', zeroKey: '0', emptyKey: '""' });
+		vi.stubGlobal('localStorage', storage);
+
+		expect(localStorageGet('falseKey', true)).toBe(false);
+		expect(localStorageGet('zeroKey', 1)).toBe(0);
+		expect(localStorageGet('emptyKey', 'fallback')).toBe('');
+		expect(storage.removeItem).not.toHaveBeenCalled();
+	});
+
+	it('cleans legacy values in backed stores and removes later non-nullable null writes', () => {
+		const key = 'alexandrite-setting-legacy-v0';
+		const storage = createLocalStorageMock({ [key]: 'null' });
+		vi.stubGlobal('localStorage', storage);
+		const store = localStorageBackedStore('legacy', 'fallback');
+
+		expect(get(store)).toBe('fallback');
+		expect(storage.removeItem).toHaveBeenCalledWith(key);
+
+		store.set('next');
+		expect(storage.values.get(key)).toBe('"next"');
+		store.set(null as unknown as string);
+		expect(storage.values.has(key)).toBe(false);
+	});
+
+	it('preserves intentional nulls in nullable backed stores', () => {
+		const key = 'alexandrite-setting-nullable-v0';
+		const storage = createLocalStorageMock({ [key]: 'null' });
+		vi.stubGlobal('localStorage', storage);
+		const store = localStorageBackedStore<string | null>('nullable', null);
+
+		expect(get(store)).toBeNull();
+		expect(storage.removeItem).not.toHaveBeenCalled();
+
+		store.set('dark');
+		store.set(null);
+		expect(storage.values.get(key)).toBe('null');
+		expect(storage.removeItem).not.toHaveBeenCalled();
+	});
+
+	it('removes undefined writes from backed stores', () => {
+		const key = 'alexandrite-setting-maybe-v0';
+		const storage = createLocalStorageMock();
+		vi.stubGlobal('localStorage', storage);
+		const store = localStorageBackedStore<string | undefined>('maybe', 'fallback');
+
+		store.set(undefined);
+		store.update(() => undefined);
+		expect(storage.removeItem).toHaveBeenCalledTimes(2);
+		expect(storage.removeItem).toHaveBeenNthCalledWith(1, key);
+		expect(storage.removeItem).toHaveBeenNthCalledWith(2, key);
+		expect(storage.setItem).not.toHaveBeenCalled();
+	});
+
+	it('keeps setAlways behavior for malformed JSON', () => {
+		const key = 'alexandrite-setting-always-v0';
+		const storage = createLocalStorageMock({ [key]: '{broken' });
+		vi.stubGlobal('localStorage', storage);
+		const store = localStorageBackedStore('always', 'lemmy.world', { setAlways: true });
+
+		expect(get(store)).toBe('lemmy.world');
+		expect(storage.setItem).toHaveBeenCalledWith(key, '"lemmy.world"');
 	});
 });

@@ -49,6 +49,7 @@
 		captureFeedAnchor,
 		compensateScrollTop,
 		findFeedIndexAtHeight,
+		getFeedAvailableHeight,
 		getVirtualFeedScrollableElement,
 		remapFeedHeights,
 		restoreFeedAnchor,
@@ -389,7 +390,7 @@
 		const { offsetTop: rootTop } = virtualFeedRootEl,
 			averageHeight = getAverageHeight(),
 			// how much height we have to work with
-			availableHeight = window.visualViewport?.height ?? window.innerHeight,
+			availableHeight = getFeedAvailableHeight(scrollContainer, window.innerHeight, window.visualViewport?.height),
 			// subtract one, because one == the amount that fits on screen, we're dividing the
 			// remainder evenly to find how much to overscan by on each side
 			overscanFactorEachSide = Math.floor((OVERSCAN_FACTOR - 1) / 2),

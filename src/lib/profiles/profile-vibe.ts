@@ -39,7 +39,7 @@ export function aggregateVibeCommunities(
 						score: current.score + cv.score
 					});
 				} else {
-					done.set(communityId, { score: 1, community: cv.view.community });
+					done.set(communityId, { score: cv.score, community: cv.view.community });
 				}
 				return done;
 			}, new Map<number, VibeCommunityScore>())

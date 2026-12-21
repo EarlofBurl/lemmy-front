@@ -59,22 +59,26 @@ describe('aggregateVibeCommunities', () => {
 	});
 
 	it('groups posts and comments by community and sorts by score descending', () => {
-		const result = aggregateVibeCommunities(
-			[fakePost(1, 1, 10), fakePost(2, 2, 4)],
-			[fakeComment(3, 1, 5), fakeComment(4, 2, 6), fakeComment(5, 3, 1)]
-		);
-		// scores: community 1 = 1 + 5 = 6, community 2 = 1 + 6 = 7, community 3 = 1
-		expect(result.map((entry) => entry.community.id)).toEqual([2, 1, 3]);
-		// first item of a community starts its total at 1 (existing page behavior),
-		// every further item adds its own score
-		expect(result.find((entry) => entry.community.id === 1)?.score).toBe(1 + 5);
-		expect(result.find((entry) => entry.community.id === 2)?.score).toBe(1 + 6);
+		const posts = [fakePost(1, 1, 10), fakePost(2, 2, 4)];
+		const comments = [fakeComment(3, 1, 5), fakeComment(4, 2, 6), fakeComment(5, 3, 1)];
+		const result = aggregateVibeCommunities(posts, comments);
+
+		expect(result.map((entry) => entry.community.id)).toEqual([1, 2, 3]);
+		expect(result.find((entry) => entry.community.id === 1)?.score).toBe(15);
+		expect(result.find((entry) => entry.community.id === 2)?.score).toBe(10);
 		expect(result.find((entry) => entry.community.id === 3)?.score).toBe(1);
+		expect(result.reduce((total, entry) => total + entry.score, 0)).toBe(sumVibeScores([...posts, ...comments]));
+	});
+
+	it('includes the first item score even when it is zero or negative', () => {
+		expect(aggregateVibeCommunities([fakePost(1, 7, -4)], [fakeComment(2, 7, 2)])[0].score).toBe(-2);
+		expect(aggregateVibeCommunities([fakePost(1, 8, 0)], [])[0].score).toBe(0);
 	});
 
 	it('keeps the community of the first item seen per community', () => {
 		const result = aggregateVibeCommunities([fakePost(1, 7, 3)], []);
 		expect(result).toHaveLength(1);
 		expect(result[0].community.name).toBe('community-7');
+		expect(result[0].score).toBe(3);
 	});
 });

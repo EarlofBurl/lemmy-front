@@ -5,6 +5,7 @@ import {
 	compensateScrollTop,
 	ensureSelectionIndex,
 	findFeedIndexAtHeight,
+	getFeedAvailableHeight,
 	isNativeScrollKey,
 	nextSelectionIndex,
 	normalizeSelectionIndex,
@@ -210,5 +211,21 @@ describe('scroll compensation', () => {
 		compensateScrollTop(-30, () => 100, setTop);
 		expect(setTop).toHaveBeenLastCalledWith(70);
 		expect(setTop).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('feed available height', () => {
+	it('uses the inner scroll container instead of the window height', () => {
+		expect(getFeedAvailableHeight({ clientHeight: 420 }, 900, 850)).toBe(420);
+	});
+
+	it('uses the visual viewport or window for page-level feeds', () => {
+		expect(getFeedAvailableHeight(null, 900, 850)).toBe(850);
+		expect(getFeedAvailableHeight(null, 900)).toBe(900);
+	});
+
+	it('falls back when an inner container has no measurable height', () => {
+		expect(getFeedAvailableHeight({ clientHeight: 0 }, 900, 850)).toBe(850);
+		expect(getFeedAvailableHeight({ clientHeight: 0 }, 900)).toBe(900);
 	});
 });

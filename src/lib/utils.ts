@@ -52,6 +52,35 @@ export const localStorageSet = <T>(key: string, value?: T) => {
 	localStorage.setItem(key, JSON.stringify(value));
 };
 
+interface ParsedLocalStorageValue<T> {
+	value: T;
+	remove: boolean;
+}
+
+/** Parse legacy values without discarding intentional nulls in nullable stores. */
+function parseLocalStorageValue<T>(raw: string, defaultValue: T): ParsedLocalStorageValue<T> {
+	// Older localStorageSet versions could persist the literal string "undefined".
+	if (raw === 'undefined') {
+		return { value: defaultValue, remove: true };
+	}
+
+	const value = JSON.parse(raw) as T;
+	// Null is meaningful when the store itself is nullable (for example colorScheme
+	// or the inbox baseline). For every other store it represents a legacy missing value.
+	if (value === null && defaultValue !== null) {
+		return { value: defaultValue, remove: true };
+	}
+	return { value, remove: false };
+}
+
+function writeLocalStorageValue<T>(key: string, value: T, defaultValue: T): void {
+	if (value === undefined || (value === null && defaultValue !== null)) {
+		localStorage.removeItem(key);
+		return;
+	}
+	localStorage.setItem(key, JSON.stringify(value));
+}
+
 export const localStorageGet = <T>(key: string, defaultValue: T) => {
 	try {
 		const val = localStorage?.getItem(key) ?? null;
@@ -60,7 +89,11 @@ export const localStorageGet = <T>(key: string, defaultValue: T) => {
 			return defaultValue;
 		}
 
-		return JSON.parse(val) as T;
+		const parsed = parseLocalStorageValue(val, defaultValue);
+		if (parsed.remove) {
+			localStorage.removeItem(key);
+		}
+		return parsed.value;
 	} catch (e) {
 		return defaultValue;
 	}
@@ -80,7 +113,11 @@ export const localStorageBackedStore = <T>(
 	try {
 		const item = localStorage.getItem(key);
 		if (item !== null) {
-			value = JSON.parse(item);
+			const parsed = parseLocalStorageValue(item, defaultValue);
+			if (parsed.remove) {
+				localStorage.removeItem(key);
+			}
+			value = parsed.value;
 		}
 	} catch (e) {
 		// ignore, use default, but if they want the value always set, set it.
@@ -122,7 +159,7 @@ export const localStorageBackedStore = <T>(
 				val = updater(val);
 
 				try {
-					localStorage.setItem(key, JSON.stringify(val));
+					writeLocalStorageValue(key, val, defaultValue);
 				} catch (e) {
 					/* sveltekit tooling in dev throws on localStorage */
 				}
@@ -132,7 +169,7 @@ export const localStorageBackedStore = <T>(
 		},
 		set: (val) => {
 			try {
-				localStorage.setItem(key, JSON.stringify(val));
+				writeLocalStorageValue(key, val, defaultValue);
 			} catch (e) {
 				/* sveltekit tooling in dev throws on localStorage */
 			}

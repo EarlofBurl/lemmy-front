@@ -31,6 +31,18 @@ export function compensateScrollTop(
 	setTop(getTop() + additionalHeight);
 }
 
+/** Use the actual scrollport height, falling back to the window for page-level feeds. */
+export function getFeedAvailableHeight(
+	scrollContainer: Pick<HTMLElement, 'clientHeight'> | null,
+	windowHeight: number,
+	visualViewportHeight?: number
+): number {
+	if (scrollContainer && scrollContainer.clientHeight > 0) {
+		return scrollContainer.clientHeight;
+	}
+	return visualViewportHeight ?? windowHeight;
+}
+
 export type FeedElementHeights = Map<number, number>;
 
 export interface FeedScrollAnchor {
