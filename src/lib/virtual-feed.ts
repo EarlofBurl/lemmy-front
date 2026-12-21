@@ -22,6 +22,15 @@ export interface VirtualFeedAPI {
 export const getVirtualFeedScrollableElement = (el: HTMLElement) =>
 	el.closest<HTMLElement>('.virtual-feed-scroll-container');
 
+/** Apply a height compensation through the target's setter, including read-only window.scrollY. */
+export function compensateScrollTop(
+	additionalHeight: number,
+	getTop: () => number,
+	setTop: (top: number) => void
+): void {
+	setTop(getTop() + additionalHeight);
+}
+
 export type FeedElementHeights = Map<number, number>;
 
 export interface FeedScrollAnchor {

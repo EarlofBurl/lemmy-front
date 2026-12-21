@@ -1,6 +1,7 @@
-import { it, describe, expect, vi } from 'vitest';
+import { afterEach, it, describe, expect, vi } from 'vitest';
 import {
 	CrossTabMessageTypes,
+	localStorageSet,
 	isElementEditable,
 	isInteractiveElementBetween,
 	submitOnHardEnter,
@@ -145,5 +146,42 @@ describe('keyboard action cleanup', () => {
 		} finally {
 			vi.unstubAllGlobals();
 		}
+	});
+});
+
+describe('localStorageSet', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('removes undefined and null without writing them back', () => {
+		const removeItem = vi.fn(),
+			setItem = vi.fn();
+		vi.stubGlobal('localStorage', { removeItem, setItem });
+
+		localStorageSet('undefined', undefined);
+		localStorageSet<string | null>('null', null);
+
+		expect(removeItem).toHaveBeenCalledTimes(2);
+		expect(removeItem).toHaveBeenNthCalledWith(1, 'undefined');
+		expect(removeItem).toHaveBeenNthCalledWith(2, 'null');
+		expect(setItem).not.toHaveBeenCalled();
+	});
+
+	it('still writes false, zero and empty strings', () => {
+		const removeItem = vi.fn(),
+			setItem = vi.fn();
+		vi.stubGlobal('localStorage', { removeItem, setItem });
+
+		localStorageSet('false', false);
+		localStorageSet('zero', 0);
+		localStorageSet('empty', '');
+
+		expect(setItem.mock.calls).toEqual([
+			['false', 'false'],
+			['zero', '0'],
+			['empty', '""']
+		]);
+		expect(removeItem).not.toHaveBeenCalled();
 	});
 });

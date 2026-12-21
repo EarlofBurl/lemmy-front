@@ -157,9 +157,6 @@ export function getDefaultInstance() {
 	return instance;
 }
 
-export function setDefaultProfile(id: string) {
-	localStorageSet(lsKeys.defaultInstance, id);
-}
 function profileToStoreValue(profile: Profile) {
 	const { client, fetchFunction } = createLemmyClient(`https://${profile.instance}`, {
 		onExpire: handleExpiredProfile
@@ -177,6 +174,13 @@ export function setProfile(p: Profile) {
 	// Restore the selected account on reload without changing the separate default-account choice.
 	localStorageSet(lsKeys.instanceActive(p.instance), p.id);
 	profile.set(profileToStoreValue(p));
+}
+
+/** Login-page selection changes the default instance and active account, not the per-instance default. */
+export async function selectProfile(p: Profile): Promise<void> {
+	defaultInstance.set(p.instance);
+	setProfile(p);
+	await gotoInstance(p.instance);
 }
 
 function getSettingsFromLocalUser(user?: Partial<LocalUser>) {
@@ -269,4 +273,14 @@ export function logoutProfile(id: string) {
 	) {
 		localStorage.removeItem(lsKeys.instanceActive(removedProfile.instance));
 	}
+}
+
+/** Remove an account and immediately replace it when current; returns whether the caller should revalidate. */
+export function removeProfile(id: string): boolean {
+	const removedCurrent = get(profiles).some((profile) => profile.id === id) && get(profile).id === id;
+	logoutProfile(id);
+	if (removedCurrent) {
+		switchToInstanceDefaultProfile();
+	}
+	return removedCurrent;
 }

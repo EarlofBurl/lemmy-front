@@ -67,8 +67,7 @@
 	import {
 		profile as currentProfile,
 		instanceDefaultProfileId,
-		logoutProfile,
-		switchToInstanceDefaultProfile,
+		removeProfile,
 		type Profile
 	} from '$lib/profiles/profiles';
 	import Avatar from '$lib/Avatar.svelte';
@@ -81,12 +80,9 @@
 	export let busy: boolean;
 
 	function removeAccount() {
-		logoutProfile(profile.id);
-
 		// if you remove the account you're logged in as, reload to continue as a guest, or default if another is set
-		if ($currentProfile.id === profile.id) {
-			switchToInstanceDefaultProfile();
-			invalidateAll();
+		if (removeProfile(profile.id)) {
+			void invalidateAll();
 		}
 	}
 </script>

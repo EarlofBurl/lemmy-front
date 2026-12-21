@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	averageFeedHeight,
 	captureFeedAnchor,
+	compensateScrollTop,
 	ensureSelectionIndex,
 	findFeedIndexAtHeight,
 	isNativeScrollKey,
@@ -197,5 +198,17 @@ describe('keyboard selection', () => {
 		}
 		expect(isNativeScrollKey('Enter')).toBe(false);
 		expect(isNativeScrollKey('j')).toBe(false);
+	});
+});
+
+describe('scroll compensation', () => {
+	it('uses the supplied setter for positive and negative adjustments', () => {
+		const setTop = vi.fn();
+
+		compensateScrollTop(40, () => 100, setTop);
+		expect(setTop).toHaveBeenLastCalledWith(140);
+		compensateScrollTop(-30, () => 100, setTop);
+		expect(setTop).toHaveBeenLastCalledWith(70);
+		expect(setTop).toHaveBeenCalledTimes(2);
 	});
 });

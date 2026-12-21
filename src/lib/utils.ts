@@ -47,6 +47,7 @@ export const localStorageSet = <T>(key: string, value?: T) => {
 	}
 	if (value === undefined || value === null) {
 		localStorage.removeItem(key);
+		return;
 	}
 	localStorage.setItem(key, JSON.stringify(value));
 };

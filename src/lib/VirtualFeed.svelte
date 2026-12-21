@@ -47,6 +47,7 @@
 		_BUFFER_CONTEXT_KEY,
 		averageFeedHeight,
 		captureFeedAnchor,
+		compensateScrollTop,
 		findFeedIndexAtHeight,
 		getVirtualFeedScrollableElement,
 		remapFeedHeights,
@@ -239,11 +240,7 @@
 						viewportTopIndex,
 						target: scrollContainer ? 'container' : 'window'
 					});
-					if (scrollContainer) {
-						scrollContainer.scrollTop += additionalHeight;
-					} else {
-						window.scrollY += additionalHeight;
-					}
+					compensateScrollTop(additionalHeight, getScrollTop, setScrollTop);
 					recordDiagnostic('virtual-scroll-adjust-end', {
 						index,
 						after: scrollContainer?.scrollTop ?? window.scrollY

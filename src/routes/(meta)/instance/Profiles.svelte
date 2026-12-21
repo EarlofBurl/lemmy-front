@@ -28,7 +28,7 @@
 						<Avatar src={profile.avatar} icon={profile.username ? 'user' : 'user-secret'} size="1em" />
 						{profile.username ? profile.username + '@' : ''}{profile.instance}</button
 					>
-					<IconButton text="Remove Account" icon="times" on:click={() => logoutProfile(profile.id)} disabled={busy} />
+					<IconButton text="Remove Account" icon="times" on:click={() => removeAccount(profile)} disabled={busy} />
 				</Stack>
 			{/each}
 		</Stack>
@@ -36,15 +36,8 @@
 {/if}
 
 <script lang="ts">
-	import {
-		profiles,
-		defaultInstance,
-		logoutProfile,
-		setDefaultProfile,
-		type Profile,
-		setProfile,
-		gotoInstance
-	} from '$lib/profiles/profiles';
+	import { profiles, defaultInstance, removeProfile, selectProfile, type Profile } from '$lib/profiles/profiles';
+	import { invalidateAll } from '$app/navigation';
 	import { Accordion, Stack } from 'sheodox-ui';
 	import Avatar from '$lib/Avatar.svelte';
 	import IconButton from '$lib/IconButton.svelte';
@@ -63,11 +56,13 @@
 
 	$: instances = Array.from(new Set($profiles.map((p) => p.instance)));
 
-	const selectProfileState = createStatefulAction<Profile>(async (p) => {
-		setDefaultProfile(p.id);
-		setProfile(p);
-		await gotoInstance(p.instance);
-	});
+	function removeAccount(p: Profile) {
+		if (removeProfile(p.id)) {
+			void invalidateAll();
+		}
+	}
+
+	const selectProfileState = createStatefulAction<Profile>(selectProfile);
 
 	$: busy = submittingLoginForm || $selectProfileState.busy;
 </script>

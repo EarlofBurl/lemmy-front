@@ -222,3 +222,45 @@ describe('active profile persistence', () => {
 		expect(current.id).toBe(second.id);
 	});
 });
+
+describe('profile selection and removal', () => {
+	it('selecting an account changes only the default instance and active account', async () => {
+		const { values } = mockBrowser();
+		const { module } = await loadProfiles();
+		const { get } = await import('svelte/store');
+		module.defaultInstance.set('other.example');
+
+		await module.selectProfile(second);
+
+		expect(get(module.defaultInstance)).toBe('lemmy.world');
+		expect(values.get('alexandrite-setting-profiles-default-instance-v0')).toBe(JSON.stringify('lemmy.world'));
+		expect(values.get(activeKey('lemmy.world'))).toBe(JSON.stringify(second.id));
+		expect(values.get(defaultKey('lemmy.world'))).toBe(JSON.stringify(main.id));
+		expect(values.has('profiles-default-instance')).toBe(false);
+		expect(get(module.profile).id).toBe(second.id);
+		expect(mocks.goto).toHaveBeenCalledWith('/lemmy.world');
+	});
+
+	it('removing the current account immediately switches to the instance default', async () => {
+		const { values } = mockBrowser();
+		const { module } = await loadProfiles();
+		const { get } = await import('svelte/store');
+		module.setProfile(second);
+
+		expect(module.removeProfile(second.id)).toBe(true);
+		expect(get(module.profile).id).toBe(main.id);
+		expect(get(module.profiles).some((profile) => profile.id === second.id)).toBe(false);
+		expect(values.get(activeKey('lemmy.world'))).toBe(JSON.stringify(main.id));
+	});
+
+	it('removing another account leaves the current profile untouched', async () => {
+		const { values } = mockBrowser();
+		const { module } = await loadProfiles();
+		const { get } = await import('svelte/store');
+		module.setProfile(second);
+
+		expect(module.removeProfile(main.id)).toBe(false);
+		expect(get(module.profile).id).toBe(second.id);
+		expect(values.get(activeKey('lemmy.world'))).toBe(JSON.stringify(second.id));
+	});
+});
